@@ -1,6 +1,6 @@
 package com.gamq.deportes.controller;
 
-import com.gamq.deportes.dto.ReservaBorderouxDto;
+import com.gamq.deportes.dto.ReservaDto;
 import com.gamq.deportes.dto.response.Response;
 import com.gamq.deportes.service.ReservaBorderouxService;
 import com.gamq.deportes.service.implement.ReservaServiceImpl;
@@ -52,7 +52,7 @@ public class ReservaBorderouxController {
 
     @PostMapping
     @PreAuthorize("@permissions.borderouxBody('CREAR',#p0)")
-    public Response crear(@RequestBody ReservaBorderouxDto reservaDto) {
+    public Response crear(@RequestBody ReservaDto reservaDto) {
         return Response.ok().setPayload(borderouxService.crear(reservaDto));
     }
 }

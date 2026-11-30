@@ -2,12 +2,12 @@ package com.gamq.deportes.service.implement;
 
 import com.gamq.deportes.dto.ClasificadorRuatDto;
 import com.gamq.deportes.dto.ReservaDto;
-import com.gamq.deportes.dto.ReservaBorderouxActividadDto;
+import com.gamq.deportes.dto.ReservaBorderouxDto;
 import com.gamq.deportes.dto.ReservaBorderouxTalonarioDto;
 import com.gamq.deportes.dto.NotificacionDto;
 import com.gamq.deportes.dto.mapper.ReservaMapper;
 import com.gamq.deportes.dto.mapper.ClasificadorRuatMapper;
-import com.gamq.deportes.dto.mapper.ReservaBorderouxActividadMapper;
+import com.gamq.deportes.dto.mapper.ReservaBorderouxMapper;
 import com.gamq.deportes.dto.mapper.ReservaBorderouxTalonarioMapper;
 import com.gamq.deportes.dto.mapper.ReservaPeriodoMapper;
 import com.gamq.deportes.dto.mapper.ReservaPuntualMapper;
@@ -93,6 +93,9 @@ public class ReservaServiceImpl implements ReservaService {
     private CampoDeportivoRepository campoDeportivoRepository;
 
     @Autowired
+    private ComplejoDeportivoRepository complejoDeportivoRepository;
+
+    @Autowired
     private CategoriaRepository categoriaRepository;
 
     @Autowired
@@ -124,9 +127,6 @@ public class ReservaServiceImpl implements ReservaService {
 
     @Autowired
     private ReservaPeriodoRepository reservaPeriodoRepository;
-
-    @Autowired
-    private ReservaBorderouxActividadRepository reservaBorderouxActividadRepository;
 
     @Autowired
     private TableroRepository tableroRepository;
@@ -455,6 +455,41 @@ public class ReservaServiceImpl implements ReservaService {
         if (esBorderoux) {
             validarCabeceraBorderoux(reservaDto);
         }
+        if (esPeriodo || esBorderoux) {
+            if (reservaDto.getNumeroTasa() == null || reservaDto.getNumeroTasa().isBlank()) {
+                throw new IllegalArgumentException("Debe registrar primero la tasa en RUAT");
+            }
+            if (reservaDto.getClasificadorRuatId() == null || reservaDto.getClasificadorRuatId().isBlank()) {
+                throw new IllegalArgumentException("La tasa RUAT debe incluir su clasificador");
+            }
+        }
+
+        // A retry after RUAT has already issued the charge must return the
+        // same local aggregate, never create a second reservation for a tasa.
+        if ((esPeriodo || esBorderoux) && reservaDto.getNumeroTasa() != null
+                && !reservaDto.getNumeroTasa().isBlank()) {
+            Optional<Reserva> existentePorTasa = reservaRepository.findByNumeroTasa(reservaDto.getNumeroTasa().trim());
+            if (existentePorTasa.isPresent()) {
+                Reserva existente = existentePorTasa.get();
+                boolean mismoTipo = reservaDto.getTipoReserva().equalsIgnoreCase(existente.getTipoReserva());
+                boolean mismoContribuyente = existente.getContribuyente() != null
+                        && existente.getContribuyente().getUuid().equals(reservaDto.getContribuyenteDto().getUuid());
+                boolean mismaOrganizacion = (existente.getOrganizacion() == null && reservaDto.getOrganizacionDto() == null)
+                        || (existente.getOrganizacion() != null && reservaDto.getOrganizacionDto() != null
+                        && existente.getOrganizacion().getUuid().equals(reservaDto.getOrganizacionDto().getUuid()));
+                boolean mismoMonto = existente.getMontoTotal() != null && reservaDto.getMontoTotal() != null
+                        && existente.getMontoTotal().compareTo(reservaDto.getMontoTotal()) == 0;
+                boolean mismoClasificador = Objects.equals(existente.getClasificadorRuatId(), reservaDto.getClasificadorRuatId());
+                boolean mismosDetalles = esPeriodo
+                        ? mismosDetallesPeriodo(existente, reservaDto)
+                        : mismosDetallesBorderoux(existente, reservaDto);
+                if (mismoTipo && mismoContribuyente && mismaOrganizacion && mismoMonto
+                        && mismoClasificador && mismosDetalles) {
+                    return ReservaMapper.toDto(existente);
+                }
+                throw new IllegalArgumentException("La tasa RUAT ya est\u00e1 asociada a otra operaci\u00f3n; no se puede reutilizar");
+            }
+        }
 
         CampoDeportivo campoDeportivo = null;
         if (reservaDto.getCampoDeportivoDto() != null
@@ -482,6 +517,10 @@ public class ReservaServiceImpl implements ReservaService {
         }
         if (esBorderoux) {
             validarPorcentajesBorderouxContribuyente(reservaDto, organizacion);
+            ClasificadorRuatDto clasificadorBorderoux = obtenerClasificadorBorderoux();
+            if (!Objects.equals(clasificadorBorderoux.getUuid(), reservaDto.getClasificadorRuatId())) {
+                throw new IllegalArgumentException("El clasificador RUAT no corresponde a liquidaciones Borderoux");
+            }
         }
         if (tarifa != null && "por_club".equalsIgnoreCase(tarifa.getTipoCobro()) && organizacion == null) {
             throw new IllegalArgumentException("La tarifa por club requiere seleccionar una organizacion");
@@ -558,11 +597,15 @@ public class ReservaServiceImpl implements ReservaService {
         if (esPeriodo) {
             validarContribuyentePuedeGenerarMensualidad(nuevaReserva);
             agregarDetallesPeriodo(nuevaReserva, reservaDto.getReservasPeriodoDtoList());
+            recalcularTotalMensualidad(nuevaReserva, reservaDto.getMontoTotal());
+            if (nuevaReserva.getNumeroTasa() == null || nuevaReserva.getNumeroTasa().isBlank()) {
+                throw new IllegalArgumentException("La mensualidad requiere el número de tasa generado en RUAT");
+            }
         }
 
         if (esBorderoux) {
             validarContribuyentePuedeGenerarBorderoux(nuevaReserva);
-            agregarActividadesBorderoux(nuevaReserva, reservaDto.getBorderouxActividadesDtoList());
+            agregarReservasBorderoux(nuevaReserva, reservaDto.getReservasBorderouxDtoList());
             // La tasa se registra en RUAT antes de crear la liquidación; el
             // backend sólo persiste el número de tasa junto al clasificador.
             if (nuevaReserva.getNumeroTasa() == null
@@ -617,6 +660,63 @@ public class ReservaServiceImpl implements ReservaService {
                         : "La reserva fue creada correctamente",
                 "SUCCESS");
         return ReservaMapper.toDto(reservaGuardada);
+    }
+
+    private boolean mismosDetallesPeriodo(Reserva existente, ReservaDto entrante) {
+        if (existente.getReservasPeriodoList() == null || entrante.getReservasPeriodoDtoList() == null) return false;
+        List<String> guardados = existente.getReservasPeriodoList().stream()
+                .map(d -> d.getReservaRecurrenteBase().getUuid() + "|" + d.getEstudianteEscuela().getUuid()
+                        + "|" + d.getAño() + "|" + d.getMes())
+                .sorted().toList();
+        List<String> recibidos = entrante.getReservasPeriodoDtoList().stream()
+                .map(d -> d.getReservaRecurrenteBaseDto() == null || d.getEstudianteEscuelaDto() == null
+                        ? "INVALID" : d.getReservaRecurrenteBaseDto().getUuid() + "|"
+                        + d.getEstudianteEscuelaDto().getUuid() + "|" + d.getAnio() + "|" + d.getMes())
+                .sorted().toList();
+        return !guardados.isEmpty() && guardados.equals(recibidos);
+    }
+
+    private boolean mismosDetallesBorderoux(Reserva existente, ReservaDto entrante) {
+        if (existente.getReservasBorderouxList() == null || entrante.getReservasBorderouxDtoList() == null) return false;
+        List<String> guardados = existente.getReservasBorderouxList().stream()
+                .map(this::firmaBorderoux)
+                .sorted().toList();
+        List<String> recibidos = entrante.getReservasBorderouxDtoList().stream()
+                .map(this::firmaBorderoux)
+                .sorted().toList();
+        return !guardados.isEmpty() && guardados.equals(recibidos);
+    }
+
+    private String firmaBorderoux(ReservaBorderoux actividad) {
+        String complejo = actividad.getComplejoDeportivo() == null ? "" : actividad.getComplejoDeportivo().getUuid();
+        String categoria = actividad.getCategoriaDeportiva() == null ? "" : actividad.getCategoriaDeportiva().getUuid();
+        String talonarios = actividad.getTalonariosList().stream()
+                .map(t -> t.getSerieTalonario() + "|" + t.getNumeroInicial() + "|" + t.getNumeroFinal()
+                        + "|" + t.getCantidadAnuladas() + "|" + decimalFirma(t.getPrecioBoleta())
+                        + "|" + decimalFirma(t.getTotalBoletas()) + "|" + decimalFirma(t.getMontoBorderoux()))
+                .sorted().collect(Collectors.joining(";"));
+        return actividad.getFechaActividad() + "|" + complejo + "|" + categoria + "|"
+                + decimalFirma(actividad.getPorcentajeAplicado()) + "|" + decimalFirma(actividad.getSubtotal())
+                + "|" + Objects.toString(actividad.getObservaciones(), "") + "|" + talonarios;
+    }
+
+    private String firmaBorderoux(ReservaBorderouxDto actividad) {
+        if (actividad == null) return "INVALID";
+        String complejo = actividad.getComplejoDto() == null ? "" : Objects.toString(actividad.getComplejoDto().getUuid(), "");
+        String categoria = actividad.getCategoriaDeportivaDto() == null ? ""
+                : Objects.toString(actividad.getCategoriaDeportivaDto().getUuid(), "");
+        String talonarios = actividad.getTalonariosDtoList().stream()
+                .map(t -> t.getSerieTalonario() + "|" + t.getNumeroInicial() + "|" + t.getNumeroFinal()
+                        + "|" + t.getCantidadAnuladas() + "|" + decimalFirma(t.getPrecioBoleta())
+                        + "|" + decimalFirma(t.getTotalBoletas()) + "|" + decimalFirma(t.getMontoBorderoux()))
+                .sorted().collect(Collectors.joining(";"));
+        return actividad.getFechaActividad() + "|" + complejo + "|" + categoria + "|"
+                + decimalFirma(actividad.getPorcentajeAplicado()) + "|" + decimalFirma(actividad.getSubtotal())
+                + "|" + Objects.toString(actividad.getObservaciones(), "") + "|" + talonarios;
+    }
+
+    private String decimalFirma(BigDecimal value) {
+        return value == null ? "" : value.stripTrailingZeros().toPlainString();
     }
 
     @Override
@@ -1061,6 +1161,11 @@ public class ReservaServiceImpl implements ReservaService {
                 .orElseThrow(() -> new NotFoundException(CANCHAS, uuid));
     }
 
+    private ComplejoDeportivo getComplejoDeportivo(String uuid) {
+        return complejoDeportivoRepository.findByUuid(uuid)
+                .orElseThrow(() -> new NotFoundException(COMPLEJO, uuid));
+    }
+
     /** Contributors cannot persist a direct reservation for a field that
      * requires approval. The frontend resolves this at tariff selection; the
      * final create operation enforces the same outcome from persisted data. */
@@ -1101,11 +1206,8 @@ public class ReservaServiceImpl implements ReservaService {
         if (dto.getOrganizacionDto() == null || dto.getOrganizacionDto().getUuid() == null) {
             throw new IllegalArgumentException("La escuela es requerida para una reserva tipo periodo");
         }
-        if (dto.getTarifaDto() == null || dto.getTarifaDto().getUuid() == null) {
-            throw new IllegalArgumentException("La tarifa es requerida para una reserva tipo periodo");
-        }
-        if (dto.getMontoTotal() == null || dto.getMontoTotal().signum() < 0) {
-            throw new IllegalArgumentException("El monto total de la tasa es requerido");
+        if (dto.getMontoTotal() == null || dto.getMontoTotal().signum() <= 0) {
+            throw new IllegalArgumentException("El monto total de la mensualidad debe ser mayor a cero");
         }
         if (dto.getReservasPeriodoDtoList() == null || dto.getReservasPeriodoDtoList().isEmpty()) {
             throw new IllegalArgumentException("La reserva tipo periodo requiere al menos un detalle");
@@ -1116,8 +1218,11 @@ public class ReservaServiceImpl implements ReservaService {
         if (dto.getOrganizacionDto() == null || dto.getOrganizacionDto().getUuid() == null) {
             throw new IllegalArgumentException("La organización es requerida para una liquidación Borderoux");
         }
-        if (dto.getBorderouxActividadesDtoList() == null || dto.getBorderouxActividadesDtoList().isEmpty()) {
-            throw new IllegalArgumentException("La liquidación Borderoux requiere al menos una actividad");
+        if (dto.getReservasBorderouxDtoList() == null || dto.getReservasBorderouxDtoList().isEmpty()) {
+            throw new IllegalArgumentException("La liquidación Borderoux requiere al menos un registro");
+        }
+        if (dto.getMontoTotal() == null || dto.getMontoTotal().signum() <= 0) {
+            throw new IllegalArgumentException("El monto total Borderoux debe ser mayor a cero");
         }
     }
 
@@ -1130,8 +1235,8 @@ public class ReservaServiceImpl implements ReservaService {
             throw new IllegalArgumentException("La organización es requerida para validar el porcentaje Borderoux");
         }
         String tipoOrganizacion = organizacion.getTipoOrganizacion();
-        for (ReservaBorderouxActividadDto actividad : dto.getBorderouxActividadesDtoList()) {
-            BigDecimal porcentaje = actividad == null ? null : actividad.getPorcentajeAplicado();
+        for (ReservaBorderouxDto borderoux : dto.getReservasBorderouxDtoList()) {
+            BigDecimal porcentaje = borderoux == null ? null : borderoux.getPorcentajeAplicado();
             if (porcentaje == null || !porcentajeBorderouxConfigurado(porcentaje, tipoOrganizacion)) {
                 throw new IllegalArgumentException(
                         "El contribuyente debe seleccionar un porcentaje Borderoux habilitado para su organización");
@@ -1158,7 +1263,8 @@ public class ReservaServiceImpl implements ReservaService {
                     continue;
                 }
                 if (valor.hasNonNull("porcentaje")
-                        && porcentaje.compareTo(valor.decimalValue()) == 0) {
+                        && porcentaje.setScale(2, RoundingMode.HALF_UP)
+                        .compareTo(valor.path("porcentaje").decimalValue().setScale(2, RoundingMode.HALF_UP)) == 0) {
                     return true;
                 }
             }
@@ -1168,62 +1274,74 @@ public class ReservaServiceImpl implements ReservaService {
         return false;
     }
 
-    private void agregarActividadesBorderoux(Reserva reserva, List<ReservaBorderouxActividadDto> actividadesDto) {
+    private void agregarReservasBorderoux(Reserva reserva, List<ReservaBorderouxDto> registrosDto) {
         BigDecimal totalLiquidacion = BigDecimal.ZERO;
-        int indiceActividad = 0;
+        int indiceRegistro = 0;
 
-        for (ReservaBorderouxActividadDto actividadDto : actividadesDto) {
-            indiceActividad++;
-            if (actividadDto == null) {
-                throw new IllegalArgumentException("La actividad " + indiceActividad + " es inválida");
+        for (ReservaBorderouxDto borderouxDto : registrosDto) {
+            indiceRegistro++;
+            if (borderouxDto == null) {
+                throw new IllegalArgumentException("El registro Borderoux " + indiceRegistro + " es inválido");
             }
-            if (actividadDto.getFechaActividad() == null) {
+            if (borderouxDto.getFechaActividad() == null) {
                 throw new IllegalArgumentException(
-                        "La actividad " + indiceActividad + " requiere fecha de actividad");
+                        "El registro Borderoux " + indiceRegistro + " requiere fecha");
             }
-            if (actividadDto.getCampoDeportivoDto() == null
-                    || actividadDto.getCampoDeportivoDto().getUuid() == null) {
+            boolean tieneComplejo = borderouxDto.getComplejoDto() != null
+                    && borderouxDto.getComplejoDto().getUuid() != null;
+            boolean tieneCampoLegacy = borderouxDto.getCampoDeportivoDto() != null
+                    && borderouxDto.getCampoDeportivoDto().getUuid() != null;
+            if (!tieneComplejo && !tieneCampoLegacy) {
                 throw new IllegalArgumentException(
-                        "La actividad " + indiceActividad + " requiere un campo deportivo");
+                        "El registro Borderoux " + indiceRegistro + " requiere un complejo deportivo");
             }
-            if (actividadDto.getPorcentajeAplicado() == null
-                    || actividadDto.getPorcentajeAplicado().signum() <= 0
-                    || actividadDto.getPorcentajeAplicado().compareTo(BigDecimal.valueOf(100)) > 0) {
+            if (borderouxDto.getPorcentajeAplicado() == null
+                    || borderouxDto.getPorcentajeAplicado().signum() <= 0
+                    || borderouxDto.getPorcentajeAplicado().compareTo(BigDecimal.valueOf(100)) > 0) {
                 throw new IllegalArgumentException(
-                        "La actividad " + indiceActividad
+                        "El registro Borderoux " + indiceRegistro
                                 + " requiere un porcentaje mayor a 0 y menor o igual a 100");
             }
-            if (actividadDto.getTalonariosDtoList() == null || actividadDto.getTalonariosDtoList().isEmpty()) {
+            if (borderouxDto.getTalonariosDtoList() == null || borderouxDto.getTalonariosDtoList().isEmpty()) {
                 throw new IllegalArgumentException(
-                        "La actividad " + indiceActividad + " requiere al menos un talonario");
+                        "El registro Borderoux " + indiceRegistro + " requiere al menos un talonario");
             }
 
-            BigDecimal porcentaje = actividadDto.getPorcentajeAplicado().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal porcentaje = borderouxDto.getPorcentajeAplicado().setScale(2, RoundingMode.HALF_UP);
 
-            ReservaBorderouxActividad actividad = ReservaBorderouxActividadMapper.toEntity(actividadDto);
-            actividad.setReserva(reserva);
-            actividad.setCampoDeportivo(getCampoDeportivo(actividadDto.getCampoDeportivoDto().getUuid()));
-            actividad.setPorcentajeAplicado(porcentaje);
-            actividad.setCategoriaDeportiva(resolverCategoriaDeportiva(actividadDto));
+            ReservaBorderoux borderoux = ReservaBorderouxMapper.toEntity(borderouxDto);
+            borderoux.setReserva(reserva);
+            if (tieneComplejo) {
+                borderoux.setComplejoDeportivo(getComplejoDeportivo(borderouxDto.getComplejoDto().getUuid()));
+            }
+            if (tieneCampoLegacy) {
+                CampoDeportivo campo = getCampoDeportivo(borderouxDto.getCampoDeportivoDto().getUuid());
+                borderoux.setCampoDeportivo(campo);
+                if (!tieneComplejo) {
+                    borderoux.setComplejoDeportivo(campo.getComplejo());
+                }
+            }
+            borderoux.setPorcentajeAplicado(porcentaje);
+            borderoux.setCategoriaDeportiva(resolverCategoriaDeportiva(borderouxDto));
 
-            BigDecimal subtotalActividad = BigDecimal.ZERO;
+            BigDecimal subtotalRegistro = BigDecimal.ZERO;
             int indiceTalonario = 0;
-            for (ReservaBorderouxTalonarioDto talonarioDto : actividadDto.getTalonariosDtoList()) {
+            for (ReservaBorderouxTalonarioDto talonarioDto : borderouxDto.getTalonariosDtoList()) {
                 indiceTalonario++;
                 if (talonarioDto == null) {
                     throw new IllegalArgumentException(
-                            "El talonario " + indiceTalonario + " de la actividad " + indiceActividad + " es inválido");
+                            "El talonario " + indiceTalonario + " del registro Borderoux " + indiceRegistro + " es inválido");
                 }
                 if (talonarioDto.getPrecioBoleta() == null || talonarioDto.getPrecioBoleta().signum() < 0) {
                     throw new IllegalArgumentException(
                             "El precio de boleta del talonario " + indiceTalonario
-                                    + " de la actividad " + indiceActividad + " es requerido y no puede ser negativo");
+                                    + " del registro Borderoux " + indiceRegistro + " es requerido y no puede ser negativo");
                 }
                 if (talonarioDto.getNumeroInicial() == null || talonarioDto.getNumeroInicial() < 0
                         || talonarioDto.getNumeroFinal() == null || talonarioDto.getNumeroFinal() < 0) {
                     throw new IllegalArgumentException(
                             "El rango del talonario " + indiceTalonario
-                                    + " de la actividad " + indiceActividad + " es requerido");
+                                    + " del registro Borderoux " + indiceRegistro + " es requerido");
                 }
                 if (talonarioDto.getNumeroFinal() < talonarioDto.getNumeroInicial()) {
                     throw new IllegalArgumentException(
@@ -1231,20 +1349,28 @@ public class ReservaServiceImpl implements ReservaService {
                                     + " no puede ser menor al número inicial");
                 }
 
-                int cantidad = talonarioDto.getNumeroFinal() - talonarioDto.getNumeroInicial() + 1;
-                int cantidadAnuladas = talonarioDto.getCantidadAnuladas() == null
-                        ? 0 : talonarioDto.getCantidadAnuladas();
-                if (cantidadAnuladas < 0 || cantidadAnuladas > cantidad) {
-                    throw new IllegalArgumentException(
-                            "Las boletas anuladas del talonario " + indiceTalonario
-                                    + " deben estar entre cero y la cantidad del rango declarado");
+                if (talonarioDto.getCantidad() == null || talonarioDto.getCantidad() < 0
+                        || talonarioDto.getCantidadVendida() == null || talonarioDto.getCantidadVendida() < 0
+                        || talonarioDto.getCantidadAnuladas() == null || talonarioDto.getCantidadAnuladas() < 0
+                        || talonarioDto.getCantidad() != talonarioDto.getNumeroFinal() - talonarioDto.getNumeroInicial() + 1
+                        || talonarioDto.getCantidadVendida() + talonarioDto.getCantidadAnuladas() != talonarioDto.getCantidad()) {
+                    throw new IllegalArgumentException("Las cantidades del talonario no coinciden con el rango indicado");
                 }
-                int cantidadVendida = cantidad - cantidadAnuladas;
+                int cantidad = talonarioDto.getCantidad();
+                int cantidadAnuladas = talonarioDto.getCantidadAnuladas();
+                int cantidadVendida = talonarioDto.getCantidadVendida();
                 BigDecimal precio = talonarioDto.getPrecioBoleta().setScale(2, RoundingMode.HALF_UP);
                 BigDecimal totalBoletas = precio.multiply(BigDecimal.valueOf(cantidadVendida))
                         .setScale(2, RoundingMode.HALF_UP);
-                BigDecimal montoBorderoux = totalBoletas.multiply(porcentaje)
+                BigDecimal montoBorderoux = talonarioDto.getMontoBorderoux() == null
+                        ? null : talonarioDto.getMontoBorderoux().setScale(2, RoundingMode.HALF_UP);
+                BigDecimal montoEsperado = totalBoletas.multiply(porcentaje)
                         .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+                if (talonarioDto.getTotalBoletas() == null || montoBorderoux == null
+                        || totalBoletas.compareTo(talonarioDto.getTotalBoletas().setScale(2, RoundingMode.HALF_UP)) != 0
+                        || montoEsperado.compareTo(montoBorderoux) != 0) {
+                    throw new IllegalArgumentException("Los importes del talonario no coinciden con las cantidades y porcentaje configurados");
+                }
 
                 ReservaBorderouxTalonario talonario = ReservaBorderouxTalonarioMapper.toEntity(talonarioDto);
                 talonario.setPrecioBoleta(precio);
@@ -1257,34 +1383,44 @@ public class ReservaServiceImpl implements ReservaService {
                 talonario.setCantidadVendida(cantidadVendida);
                 talonario.setTotalBoletas(totalBoletas);
                 talonario.setMontoBorderoux(montoBorderoux);
-                talonario.setActividad(actividad);
-                actividad.getTalonariosList().add(talonario);
+                talonario.setReservaBorderoux(borderoux);
+                borderoux.getTalonariosList().add(talonario);
 
-                subtotalActividad = subtotalActividad.add(montoBorderoux);
+                subtotalRegistro = subtotalRegistro.add(montoBorderoux);
             }
 
-            actividad.setSubtotal(subtotalActividad.setScale(2, RoundingMode.HALF_UP));
-            reserva.getBorderouxActividadesList().add(actividad);
-            totalLiquidacion = totalLiquidacion.add(actividad.getSubtotal());
+            BigDecimal subtotalEnviado = borderouxDto.getSubtotal();
+            if (subtotalEnviado == null || subtotalRegistro.setScale(2, RoundingMode.HALF_UP)
+                    .compareTo(subtotalEnviado.setScale(2, RoundingMode.HALF_UP)) != 0) {
+                throw new IllegalArgumentException("El subtotal Borderoux no coincide con los importes de los talonarios");
+            }
+            borderoux.setSubtotal(subtotalEnviado.setScale(2, RoundingMode.HALF_UP));
+            reserva.getReservasBorderouxList().add(borderoux);
+            totalLiquidacion = totalLiquidacion.add(borderoux.getSubtotal());
         }
 
-        reserva.setMontoTotal(totalLiquidacion.setScale(2, RoundingMode.HALF_UP));
+        if (reserva.getMontoTotal() == null || totalLiquidacion.setScale(2, RoundingMode.HALF_UP)
+                .compareTo(reserva.getMontoTotal().setScale(2, RoundingMode.HALF_UP)) != 0) {
+            throw new IllegalArgumentException("El total Borderoux no coincide con la suma de sus subtotales");
+        }
     }
 
-    private CategoriaDeportiva resolverCategoriaDeportiva(ReservaBorderouxActividadDto actividadDto) {
-        if (actividadDto.getCategoriaDeportivaDto() == null
-                || actividadDto.getCategoriaDeportivaDto().getUuid() == null) {
+    private CategoriaDeportiva resolverCategoriaDeportiva(ReservaBorderouxDto borderouxDto) {
+        if (borderouxDto.getCategoriaDeportivaDto() == null
+                || borderouxDto.getCategoriaDeportivaDto().getUuid() == null) {
             return null;
         }
-        return categoriaRepository.findByUuid(actividadDto.getCategoriaDeportivaDto().getUuid())
+        return categoriaRepository.findByUuid(borderouxDto.getCategoriaDeportivaDto().getUuid())
                 .orElseThrow(() -> new IllegalArgumentException(
                         "La categoría deportiva seleccionada no existe"));
     }
 
     private void agregarDetallesPeriodo(Reserva reserva, List<com.gamq.deportes.dto.ReservaPeriodoDto> detallesDto) {
+        Set<String> detallesRecibidos = new java.util.HashSet<>();
+        String baseSeleccionadaUuid = null;
         for (com.gamq.deportes.dto.ReservaPeriodoDto detalleDto : detallesDto) {
             if (detalleDto.getMes() == null || detalleDto.getMes() < 1 || detalleDto.getMes() > 12
-                    || detalleDto.getAño() == null) {
+                    || detalleDto.getAnio() == null) {
                 throw new IllegalArgumentException("Cada detalle debe tener un mes (1-12) y año válidos");
             }
             if (detalleDto.getEstudianteEscuelaDto() == null
@@ -1293,6 +1429,39 @@ public class ReservaServiceImpl implements ReservaService {
             }
             ReservaPeriodo periodo = ReservaPeriodoMapper.toEntity(detalleDto);
             periodo.setReserva(reserva);
+            if (detalleDto.getReservaRecurrenteBaseDto() == null
+                    || detalleDto.getReservaRecurrenteBaseDto().getUuid() == null) {
+                throw new IllegalArgumentException("Cada mensualidad debe identificar su reserva recurrente base");
+            }
+            Reserva base = reservaRepository.findByUuid(detalleDto.getReservaRecurrenteBaseDto().getUuid())
+                    .orElseThrow(() -> new IllegalArgumentException("La reserva recurrente base no existe"));
+            if (baseSeleccionadaUuid == null) {
+                baseSeleccionadaUuid = base.getUuid();
+            } else if (!baseSeleccionadaUuid.equals(base.getUuid())) {
+                throw new IllegalArgumentException("Todos los estudiantes de una mensualidad deben pertenecer a la misma reserva recurrente base");
+            }
+            if (!"recurrente".equalsIgnoreCase(base.getTipoReserva()) || base.getReservaRecurrente() == null) {
+                throw new IllegalArgumentException("La reserva base indicada no es una reserva recurrente activa");
+            }
+            if (!"APROBADA".equalsIgnoreCase(base.getEstadoValidacion())
+                    || !("PENDIENTE".equalsIgnoreCase(base.getEstadoReserva())
+                    || "PAGADA".equalsIgnoreCase(base.getEstadoReserva())
+                    || "EN_CURSO".equalsIgnoreCase(base.getEstadoReserva()))
+                    || !Boolean.TRUE.equals(base.getReservaRecurrente().getActivo())
+                    || base.getReservaRecurrente().getFechaInicio() == null
+                    || base.getReservaRecurrente().getFechaFin() == null) {
+                throw new IllegalArgumentException("La reserva recurrente base ya no está disponible para registrar mensualidades");
+            }
+            if (base.getOrganizacion() == null || reserva.getOrganizacion() == null
+                    || !base.getOrganizacion().getUuid().equals(reserva.getOrganizacion().getUuid())) {
+                throw new IllegalArgumentException("La reserva recurrente base no pertenece a la escuela seleccionada");
+            }
+            String clasificadorBase = base.getTarifa() == null || base.getTarifa().getClasificadorRuat() == null
+                    ? null : base.getTarifa().getClasificadorRuat().getUuid();
+            if (clasificadorBase == null || !clasificadorBase.equals(reserva.getClasificadorRuatId())) {
+                throw new IllegalArgumentException("El clasificador RUAT de la mensualidad no coincide con la reserva base seleccionada");
+            }
+            periodo.setReservaRecurrenteBase(base);
             EstudianteEscuela inscripcion =
                     getEstudianteEscuela(detalleDto.getEstudianteEscuelaDto().getUuid());
             if (!inscripcion.estaActivo()) {
@@ -1304,11 +1473,43 @@ public class ReservaServiceImpl implements ReservaService {
                 throw new IllegalArgumentException(
                         "La inscripción del estudiante no pertenece a la escuela de la mensualidad");
             }
+            if (base.getContribuyente() == null || inscripcion.getContribuyenteDto() == null
+                    || !base.getContribuyente().getUuid().equals(inscripcion.getContribuyenteDto().getUuid())) {
+                throw new IllegalArgumentException("El estudiante no pertenece al contribuyente de la reserva recurrente base");
+            }
             validarAccesoMensualidadParaContribuyente(inscripcion, reserva);
+            // A student can have one monthly charge per school and month. The
+            // enrollment identifies that student-school relationship; the
+            // recurrent base is not part of duplicate identity.
+            String llaveDetalle = inscripcion.getUuid() + "|"
+                    + detalleDto.getAnio() + "|" + detalleDto.getMes();
+            if (!detallesRecibidos.add(llaveDetalle)
+                    || reservaPeriodoRepository.existsByEstudianteEscuelaUuidAndMesAndAño(
+                            inscripcion.getUuid(), detalleDto.getMes(), detalleDto.getAnio())) {
+                throw new IllegalArgumentException("Ya existe una mensualidad para este estudiante, escuela y mes");
+            }
             periodo.setEstudianteEscuela(inscripcion);
             periodo.setMatricula(inscripcion.getMatricula());
             reserva.getReservasPeriodoList().add(periodo);
         }
+    }
+
+    /** Monthly charges always use the persisted school rate.  The submitted
+     * amount is checked only to ensure that the browser displayed this exact
+     * same calculation; the recurrent reservation's own tariff is never used. */
+    private void recalcularTotalMensualidad(Reserva reserva, BigDecimal montoEnviado) {
+        Organizacion escuela = reserva.getOrganizacion();
+        if (escuela == null || !escuela.requierePagoMensual()) {
+            throw new IllegalArgumentException("La escuela no tiene una tarifa mensual de pago configurada");
+        }
+        BigDecimal esperado = BigDecimal.valueOf(escuela.getTarifaMensual())
+                .multiply(BigDecimal.valueOf(reserva.getReservasPeriodoList().size()))
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal enviado = montoEnviado == null ? BigDecimal.ZERO : montoEnviado.setScale(2, RoundingMode.HALF_UP);
+        if (esperado.compareTo(enviado) != 0) {
+            throw new IllegalArgumentException("El total enviado no coincide con la tarifa mensual de la escuela y los detalles seleccionados");
+        }
+        reserva.setMontoTotal(esperado);
     }
 
     private void actualizarDetallesPeriodo(

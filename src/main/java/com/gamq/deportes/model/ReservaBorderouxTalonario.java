@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * Rango de talonarios/boletas de una actividad Borderoux.
+ * Rango de talonarios/boletas de un registro Borderoux.
  * Los importes se recalculan siempre en el servidor.
  */
 @Getter
@@ -73,7 +73,7 @@ public class ReservaBorderouxTalonario {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_reserva_borderoux_actividad", nullable = false)
-    private ReservaBorderouxActividad actividad;
+    private ReservaBorderoux reservaBorderoux;
 
     public ReservaBorderouxTalonario(String uuid) {
         this.uuid = uuid;

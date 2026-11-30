@@ -1,6 +1,8 @@
 package com.gamq.deportes.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -24,7 +26,11 @@ public class ReservaPeriodoDto {
 
     // Period information
     private Integer mes; // 1-12
-    private Integer año;
+    // Keep the established API field for existing clients; accept the ASCII
+    // spelling as an input alias for newer integrations.
+    @JsonProperty("año")
+    @JsonAlias("anio")
+    private Integer anio;
 
     // School context
     private String matricula;
@@ -32,6 +38,8 @@ public class ReservaPeriodoDto {
     private String entrenador;
 
     private EstudianteEscuelaDto estudianteEscuelaDto;
+
+    private ReservaDto reservaRecurrenteBaseDto;
 
     private ReservaDto reservaDto;
 }

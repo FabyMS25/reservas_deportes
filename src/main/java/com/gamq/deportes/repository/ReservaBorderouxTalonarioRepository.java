@@ -14,6 +14,6 @@ public interface ReservaBorderouxTalonarioRepository extends JpaRepository<Reser
     @Query("SELECT t FROM ReservaBorderouxTalonario t WHERE t.uuid = ?1")
     Optional<ReservaBorderouxTalonario> findByUuid(String uuid);
 
-    @Query("SELECT t FROM ReservaBorderouxTalonario t WHERE t.actividad.uuid = ?1 ORDER BY t.numeroInicial ASC")
+    @Query("SELECT t FROM ReservaBorderouxTalonario t WHERE t.reservaBorderoux.uuid = ?1 ORDER BY t.numeroInicial ASC")
     List<ReservaBorderouxTalonario> findByActividadUuid(String actividadUuid);
 }

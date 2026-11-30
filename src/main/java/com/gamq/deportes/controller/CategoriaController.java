@@ -31,6 +31,14 @@ public class CategoriaController {
             return Response.notContent().setPayload(ex.getMessage());
         }
     }
+    @GetMapping("/borderoux")
+    @PreAuthorize("@permissions.has('/reservations/borderoux','VER') or @permissions.has('/reservations/borderoux','CREAR')")
+    public Response categoriasBorderoux() {
+        return Response.ok().setPayload(categoriaService.obtenerCategorias().stream()
+                .filter(CategoriaDeportivaDto::isActivo)
+                .toList());
+    }
+
     @Operation(summary = "Categoria por uuid")
     @GetMapping("/{uuid}")
     @PreAuthorize("@permissions.lookup('/admin/categories')")

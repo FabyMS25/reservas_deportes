@@ -17,9 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Actividad declarada dentro de una liquidación Borderoux.
- * Una liquidación (reservas) puede tener muchas actividades; cada
- * actividad pertenece a una fecha y a un campo deportivo.
+ * Registro Borderoux asociado a una reserva.
  */
 @Getter
 @Setter
@@ -29,16 +27,17 @@ import java.util.UUID;
 @Entity
 @Table(name = "reservas_borderoux", indexes = {
         @Index(name = "idx_res_borderoux_reserva", columnList = "id_reserva"),
-        @Index(name = "idx_res_borderoux_campo_fecha", columnList = "id_campo, fecha_actividad")
+        @Index(name = "idx_res_borderoux_campo_fecha", columnList = "id_campo, fecha_actividad"),
+        @Index(name = "idx_res_borderoux_complejo_fecha", columnList = "id_complejo, fecha_actividad")
 })
 @SQLDelete(sql = "UPDATE reservas_borderoux SET estado = true WHERE id_reserva_borderoux = ?")
 @SQLRestriction("estado = false")
-public class ReservaBorderouxActividad {
+public class ReservaBorderoux {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_reserva_borderoux")
-    private Long idReservaBorderouxActividad;
+    private Long idReservaBorderoux;
 
     @Column(name = "uuid", updatable = false, unique = true, nullable = false, length = 50)
     private String uuid;
@@ -66,17 +65,21 @@ public class ReservaBorderouxActividad {
     private Reserva reserva;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "id_campo", nullable = false)
+    @JoinColumn(name = "id_campo")
     private CampoDeportivo campoDeportivo;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "id_complejo")
+    private ComplejoDeportivo complejoDeportivo;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_categoria")
     private CategoriaDeportiva categoriaDeportiva;
 
-    @OneToMany(mappedBy = "actividad", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "reservaBorderoux", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<ReservaBorderouxTalonario> talonariosList = new ArrayList<>();
 
-    public ReservaBorderouxActividad(String uuid) {
+    public ReservaBorderoux(String uuid) {
         this.uuid = uuid;
     }
 

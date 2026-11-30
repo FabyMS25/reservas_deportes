@@ -19,7 +19,7 @@ public class ReservaPeriodoMapper {
 
         // Period information
         dto.setMes(reservaPeriodo.getMes());
-        dto.setAño(reservaPeriodo.getAño());
+        dto.setAnio(reservaPeriodo.getAño());
 
         // School context
         dto.setMatricula(reservaPeriodo.getMatricula());
@@ -29,6 +29,9 @@ public class ReservaPeriodoMapper {
         if (reservaPeriodo.getEstudianteEscuela() != null) {
             dto.setEstudianteEscuelaDto(
                     EstudianteEscuelaMapper.toDto(reservaPeriodo.getEstudianteEscuela(), false));
+        }
+        if (reservaPeriodo.getReservaRecurrenteBase() != null) {
+            dto.setReservaRecurrenteBaseDto(ReservaMapper.toDto(reservaPeriodo.getReservaRecurrenteBase()));
         }
         if (includeDetails) {
             dto.setReservaDto(ReservaMapper.toDto(reservaPeriodo.getReserva()));
@@ -53,7 +56,7 @@ public class ReservaPeriodoMapper {
 
         // Period information
         reservaPeriodo.setMes(dto.getMes());
-        reservaPeriodo.setAño(dto.getAño());
+        reservaPeriodo.setAño(dto.getAnio());
 
         // School context
         reservaPeriodo.setMatricula(dto.getMatricula());
@@ -68,7 +71,7 @@ public class ReservaPeriodoMapper {
 
         // Period information
         reservaPeriodo.setMes(dto.getMes());
-        reservaPeriodo.setAño(dto.getAño());
+        reservaPeriodo.setAño(dto.getAnio());
 
         // School context
         reservaPeriodo.setMatricula(dto.getMatricula());

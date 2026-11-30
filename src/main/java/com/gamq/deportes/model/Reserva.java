@@ -23,7 +23,8 @@ import java.util.UUID;
 @Entity
 @Table(name = "reservas", indexes = {
         @Index(name = "idx_res_uuid", columnList = "uuid", unique = true),
-        @Index(name = "idx_res_numero", columnList = "numero_reserva", unique = true)
+        @Index(name = "idx_res_numero", columnList = "numero_reserva", unique = true),
+        @Index(name = "uk_res_numero_tasa", columnList = "numero_tasa", unique = true)
 })
 @SQLDelete(sql = "UPDATE reservas SET estado = true WHERE id_reserva = ?")
 @SQLRestriction("estado = false")
@@ -134,7 +135,7 @@ public class Reserva {
     private List<ReservaPeriodo> reservasPeriodoList = new ArrayList<>();
 
     @OneToMany(mappedBy = "reserva", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
-    private List<ReservaBorderouxActividad> borderouxActividadesList = new ArrayList<>();
+    private List<ReservaBorderoux> reservasBorderouxList = new ArrayList<>();
 
     @OneToMany(mappedBy = "reserva", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @OrderBy("idPago ASC")

@@ -107,7 +107,10 @@ public class ReportesController {
 
             String reportName;
             String reportPath;
-            if ("periodo".equalsIgnoreCase(tipoReserva)) {
+            if ("borderoux".equalsIgnoreCase(tipoReserva)) {
+                reportName = "ticketborderoux";
+                reportPath = "classpath:reportes/ticketborderoux.jrxml";
+            } else if ("periodo".equalsIgnoreCase(tipoReserva)) {
                 reportName = "ticketmensual";
                 reportPath = "classpath:reportes/ticketmensual.jrxml";
             } else if ("puntual".equalsIgnoreCase(tipoReserva)) {
@@ -885,6 +888,46 @@ public void reporteListaMensuales (
         sendErrorResponse(response, 500, "Error inesperado al generar listado de reservas mensuales.");
     }
 }
+
+/////////////////////Listado de liquidaciones Borderoux////////////////////////////
+@Operation(summary = "Reporte de liquidaciones Borderoux")
+@RequestMapping(value="/lista-borderoux", method=RequestMethod.GET)
+@ResponseBody
+@PreAuthorize("@permissions.has('/reports/list/borderoux','GENERAR')")
+public void reporteListaBorderoux (
+        @RequestParam(name = "fechaIni", required = false) @DateTimeFormat(pattern="dd/MM/yyyy") Date fechaIni,
+        @RequestParam(name = "fechaFin", required = false) @DateTimeFormat(pattern="dd/MM/yyyy") Date fechaFin,
+        @RequestParam(name = "estado", required = false) String estado,
+        @RequestParam(name = "complejo", required = false) String complejo,
+        @RequestParam(name = "organizacion", required = false) String organizacion,
+        @RequestHeader Map<String, String> headers,
+        HttpServletResponse response
+) {
+    try {
+        HashMap<String, Object> parametros = new HashMap<>();
+        parametros.put("fechaIni", fechaIni);
+        parametros.put("fechaFin", fechaFin);
+        parametros.put("estado", normalizeFilter(estado));
+        parametros.put("complejo", normalizeFilter(complejo));
+        parametros.put("organizacion", normalizeFilter(organizacion));
+        parametros.put(JRParameter.REPORT_LOCALE, new Locale("es", "BO"));
+
+        generadorReporte.generarSqlReportePdf(
+                "ListadoBorderoux",
+                "classpath:reportes/ListadoBorderoux.jrxml",
+                parametros,
+                response
+        );
+        registrarReporteGenerado(headers, "REPORTE_LISTA_BORDEROUX", "reporte", null,
+                "Generó listado de liquidaciones Borderoux", buildReportFilters(parametros));
+    } catch (SQLException ex) {
+        applicationLog.error("Error SQL al generar listado Borderoux", ex);
+        sendErrorResponse(response, 500, "Error SQL al generar listado Borderoux.");
+    } catch (Exception e) {
+        applicationLog.error("Error al generar listado Borderoux", e);
+        sendErrorResponse(response, 500, "Error inesperado al generar listado Borderoux.");
+    }
+}
 ////////////////////listado por alumno//////////////////////////////////
 @Operation(summary = "Reporte Lista de pagos de Escuelas del GAMQ pór matrciula o alumno")
 
@@ -968,6 +1011,38 @@ public void reporteListaMensAlumno (
         } catch (Exception e) {
             applicationLog.error("Report operation failed", e);
             sendErrorResponse(response, 500, "Error inesperado al generar ticket mensual.");
+        }
+    }
+
+    @Operation(summary = "Reporte de ticket de liquidación Borderoux")
+    @RequestMapping(value="/ticket-borderoux", method = RequestMethod.GET)
+    @ResponseBody
+    @PreAuthorize("@permissions.ticket('borderoux',#p0)")
+    public void ticketBorderoux(
+            @RequestParam(name = "uuid", defaultValue = "0") String uuid,
+            @RequestHeader Map<String, String> headers,
+            HttpServletResponse response
+    ) {
+        try {
+            HashMap<String, Object> parametros = new HashMap<>();
+            parametros.put("logoPath", getClass().getResourceAsStream("/imagenes/gamq1.jpg"));
+            parametros.put("uuid", uuid);
+            parametros.put(JRParameter.REPORT_LOCALE, new Locale("es", "BO"));
+            generadorReporte.generarSqlReportePdf(
+                    "ticketborderoux",
+                    "classpath:reportes/ticketborderoux.jrxml",
+                    parametros,
+                    response
+            );
+            registrarReporteGenerado(headers, "TICKET_BORDEROUX", "reserva", uuid,
+                    "Generó ticket de liquidación Borderoux", "{\"uuid\":\"" + safeValue(uuid) + "\"}");
+        } catch (SQLException exception) {
+            response.setStatus(500);
+            applicationLog.error("Borderoux ticket SQL report failed", exception);
+            sendErrorResponse(response, 500, "No se pudo generar el ticket Borderoux.");
+        } catch (Exception exception) {
+            applicationLog.error("Borderoux ticket report failed", exception);
+            sendErrorResponse(response, 500, "Error inesperado al generar el ticket Borderoux.");
         }
     }
 

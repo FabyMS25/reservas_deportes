@@ -74,7 +74,11 @@ public class ReservaPeriodoServiceImpl implements ReservaPeriodoService {
 
     @Override
     public List<ReservaPeriodoDto> obtenerTodos() {
-        List<ReservaPeriodo> reservasPeriodo = reservaPeriodoRepository.findAll(OrdenListados.masRecientes("idReservaPeriodo"));
+        // Keep the no-pagination duplicate-check catalog under the same role
+        // scope as the paginated monthly list (admin: all, staff: assigned
+        // complex, taxpayer: own payer/tutor/represented-school records).
+        List<ReservaPeriodo> reservasPeriodo = reservaPeriodoRepository.findAll(
+                listScope.periodos(), OrdenListados.masRecientes("idReservaPeriodo"));
         return reservasPeriodo.stream()
                 .map(reserva -> ReservaPeriodoMapper.toDto(reserva, true))
                 .collect(Collectors.toList());
@@ -393,6 +397,10 @@ public class ReservaPeriodoServiceImpl implements ReservaPeriodoService {
                 EstudianteEscuela inscripcion = resolveEstudiante(reservaPeriodoDto);
                 validarInscripcionParaReserva(inscripcion, reserva);
                 validarAccesoMensualidadParaContribuyente(inscripcion, reserva);
+                if (reservaPeriodoRepository.existsByEstudianteEscuelaUuidAndMesAndAño(
+                        inscripcion.getUuid(), nuevaReservaPeriodo.getMes(), nuevaReservaPeriodo.getAño())) {
+                    throw new IllegalArgumentException("Ya existe una mensualidad para este estudiante, escuela y mes");
+                }
                 nuevaReservaPeriodo.setEstudianteEscuela(inscripcion);
                 nuevaReservaPeriodo.setMatricula(inscripcion.getMatricula());
 
@@ -437,6 +445,13 @@ public class ReservaPeriodoServiceImpl implements ReservaPeriodoService {
                 validarAccesoMensualidadParaContribuyente(
                         reservaPeriodoExistente.getEstudianteEscuela(),
                         reservaPeriodoExistente.getReserva());
+                if (reservaPeriodoRepository.existsByEstudianteEscuelaUuidAndMesAndAñoAndUuidNot(
+                        reservaPeriodoExistente.getEstudianteEscuela().getUuid(),
+                        reservaPeriodoExistente.getMes(),
+                        reservaPeriodoExistente.getAño(),
+                        reservaPeriodoExistente.getUuid())) {
+                    throw new IllegalArgumentException("Ya existe una mensualidad para este estudiante, escuela y mes");
+                }
 
                 ReservaPeriodo reservaPeriodoActualizada = reservaPeriodoRepository.save(reservaPeriodoExistente);
                 registrarAuditoria(

@@ -41,10 +41,10 @@ public class ReservaPeriodo {
     private LocalDateTime fechaCreacion;
 
     // Period information
-    @Column(name = "mes")
+    @Column(name = "mes", nullable = false)
     private Integer mes; // 1-12
 
-    @Column(name = "año")
+    @Column(name = "año", nullable = false)
     private Integer año;
 
     // School context
@@ -60,6 +60,11 @@ public class ReservaPeriodo {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_reserva", nullable = false)
     private Reserva reserva;
+
+    /** Operational recurrent booking which authorizes this monthly charge. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "id_reserva_recurrente_base", nullable = false)
+    private Reserva reservaRecurrenteBase;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_inscripcion_escuela", nullable = false)

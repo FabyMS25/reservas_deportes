@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
+              name="ticketborderoux" pageWidth="612" pageHeight="792" columnWidth="555"
+              leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20">
+    <parameter name="uuid" class="java.lang.String"/>
+    <parameter name="logoPath" class="java.io.InputStream"/>
+    <queryString language="SQL"><![CDATA[
+        SELECT r.uuid, r.fecha_creacion, r.fecha_reserva, r.estado_reserva,
+               r.numero_reserva, r.numero_tasa, r.monto_total,
+               (c.nombre || ' ' || c.primer_apellido || ' ' || COALESCE(c.segundo_apellido,'')) AS contribuyente,
+               c.numero_documento AS documento,
+               COALESCE(cd.telefono_principal, campo_complejo.telefono_principal) AS telefono,
+               o.nombre AS organizacion, o.nro_nit AS nit,
+               rb.id_reserva_borderoux AS actividad_id, rb.fecha_actividad, COALESCE(cd.nombre, campo_complejo.nombre) AS complejo,
+               cat.nombre AS categoria, rb.porcentaje_aplicado, rb.subtotal,
+               t.serie_talonario, t.numero_inicial, t.numero_final,
+               t.cantidad, t.cantidad_anuladas, t.cantidad_vendida,
+               t.precio_boleta, t.total_boletas, t.monto_borderoux
+          FROM reservas r
+          JOIN contribuyentes c ON c.id_contribuyente = r.id_contribuyente
+          LEFT JOIN organizaciones o ON o.id_organizacion = r.id_organizacion
+          JOIN reservas_borderoux rb ON rb.id_reserva = r.id_reserva AND rb.estado = false
+          LEFT JOIN complejos_deportivos cd ON cd.id_complejo = rb.id_complejo
+          LEFT JOIN campos_deportivos campo ON campo.id_campo = rb.id_campo
+          LEFT JOIN complejos_deportivos campo_complejo ON campo_complejo.id_complejo = campo.id_complejo
+          LEFT JOIN categorias_deportivas cat ON cat.id_categoria = rb.id_categoria
+          JOIN reservas_borderoux_talonarios t
+            ON t.id_reserva_borderoux_actividad = rb.id_reserva_borderoux AND t.estado = false
+         WHERE r.uuid = $P{uuid} AND r.tipo_reserva = 'borderoux' AND r.estado = false
+         ORDER BY rb.fecha_actividad, rb.id_reserva_borderoux, t.numero_inicial
+    ]]></queryString>
+    <field name="uuid" class="java.lang.String"/>
+    <field name="fecha_creacion" class="java.sql.Timestamp"/>
+    <field name="fecha_reserva" class="java.sql.Timestamp"/>
+    <field name="estado_reserva" class="java.lang.String"/>
+    <field name="numero_reserva" class="java.lang.String"/>
+    <field name="numero_tasa" class="java.lang.String"/>
+    <field name="monto_total" class="java.math.BigDecimal"/>
+    <field name="contribuyente" class="java.lang.String"/>
+    <field name="documento" class="java.lang.String"/>
+    <field name="telefono" class="java.lang.String"/>
+    <field name="organizacion" class="java.lang.String"/>
+    <field name="nit" class="java.lang.String"/>
+    <field name="fecha_actividad" class="java.sql.Date"/>
+    <field name="actividad_id" class="java.lang.Long"/>
+    <field name="complejo" class="java.lang.String"/>
+    <field name="categoria" class="java.lang.String"/>
+    <field name="porcentaje_aplicado" class="java.math.BigDecimal"/>
+    <field name="subtotal" class="java.math.BigDecimal"/>
+    <field name="serie_talonario" class="java.lang.String"/>
+    <field name="numero_inicial" class="java.lang.Integer"/>
+    <field name="numero_final" class="java.lang.Integer"/>
+    <field name="cantidad" class="java.lang.Integer"/>
+    <field name="cantidad_anuladas" class="java.lang.Integer"/>
+    <field name="cantidad_vendida" class="java.lang.Integer"/>
+    <field name="precio_boleta" class="java.math.BigDecimal"/>
+    <field name="total_boletas" class="java.math.BigDecimal"/>
+    <field name="monto_borderoux" class="java.math.BigDecimal"/>
+    <group name="actividadGroup">
+        <groupExpression><![CDATA[$F{actividad_id}]]></groupExpression>
+        <groupFooter><band height="22">
+            <staticText><reportElement x="330" y="3" width="125" height="16"/><textElement textAlignment="Right"><font size="9" isBold="true"/></textElement><text><![CDATA[SUBTOTAL ACTIVIDAD:]]></text></staticText>
+            <textField><reportElement x="460" y="3" width="85" height="16"/><textElement textAlignment="Right"><font size="9" isBold="true"/></textElement><textFieldExpression><![CDATA["Bs. " + String.format(java.util.Locale.US, "%.2f", $F{subtotal})]]></textFieldExpression></textField>
+        </band></groupFooter>
+    </group>
+    <title>
+        <band height="112">
+            <image scaleImage="RetainShape" onErrorType="Blank"><reportElement x="0" y="0" width="100" height="48"/><imageExpression><![CDATA[$P{logoPath}]]></imageExpression></image>
+            <staticText><reportElement x="105" y="2" width="450" height="20"/><textElement textAlignment="Center"><font fontName="SansSerif" size="13" isBold="true"/></textElement><text><![CDATA[GOBIERNO AUTÓNOMO MUNICIPAL DE QUILLACOLLO]]></text></staticText>
+            <staticText><reportElement x="105" y="23" width="450" height="18"/><textElement textAlignment="Center"><font fontName="SansSerif" size="9" isBold="true"/></textElement><text><![CDATA[SECRETARÍA MUNICIPAL DE DESARROLLO INTEGRAL - UNIDAD DE DEPORTES]]></text></staticText>
+            <line><reportElement x="105" y="44" width="450" height="1"/></line>
+            <staticText><reportElement x="0" y="65" width="555" height="25"/><textElement textAlignment="Center"><font fontName="SansSerif" size="16" isBold="true"/></textElement><text><![CDATA[TICKET DE LIQUIDACIÓN BORDEROUX]]></text></staticText>
+            <line><reportElement x="120" y="94" width="315" height="1"/></line>
+        </band>
+    </title>
+    <pageHeader>
+        <band height="92">
+            <rectangle radius="3"><reportElement x="0" y="5" width="555" height="78" backcolor="#F8F9FA"/><graphicElement><pen lineWidth="0.5" lineColor="#CCCCCC"/></graphicElement></rectangle>
+            <staticText><reportElement x="10" y="13" width="80" height="14"/><textElement><font size="10" isBold="true"/></textElement><text><![CDATA[RESERVA:]]></text></staticText>
+            <textField><reportElement x="90" y="13" width="190" height="14"/><textElement><font size="10"/></textElement><textFieldExpression><![CDATA[$F{numero_reserva}]]></textFieldExpression></textField>
+            <staticText><reportElement x="300" y="13" width="65" height="14"/><textElement><font size="10" isBold="true"/></textElement><text><![CDATA[TASA N°:]]></text></staticText>
+            <textField><reportElement x="365" y="13" width="175" height="14"/><textElement><font size="10"/></textElement><textFieldExpression><![CDATA[$F{numero_tasa}]]></textFieldExpression></textField>
+            <staticText><reportElement x="10" y="34" width="80" height="14"/><textElement><font size="10" isBold="true"/></textElement><text><![CDATA[RESPONSABLE:]]></text></staticText>
+            <textField><reportElement x="90" y="34" width="250" height="14"/><textElement><font size="10"/></textElement><textFieldExpression><![CDATA[$F{contribuyente}]]></textFieldExpression></textField>
+            <staticText><reportElement x="350" y="34" width="50" height="14"/><textElement><font size="10" isBold="true"/></textElement><text><![CDATA[CI/NIT:]]></text></staticText>
+            <textField><reportElement x="400" y="34" width="140" height="14"/><textElement><font size="10"/></textElement><textFieldExpression><![CDATA[$F{documento}]]></textFieldExpression></textField>
+            <staticText><reportElement x="10" y="55" width="80" height="14"/><textElement><font size="10" isBold="true"/></textElement><text><![CDATA[ORGANIZACIÓN:]]></text></staticText>
+            <textField><reportElement x="90" y="55" width="250" height="14"/><textElement><font size="10"/></textElement><textFieldExpression><![CDATA[($F{organizacion} == null ? "-" : $F{organizacion}) + ($F{nit} == null ? "" : " (" + $F{nit} + ")")]]></textFieldExpression></textField>
+            <staticText><reportElement x="350" y="55" width="50" height="14"/><textElement><font size="10" isBold="true"/></textElement><text><![CDATA[ESTADO:]]></text></staticText>
+            <textField><reportElement x="400" y="55" width="140" height="14"/><textElement><font size="10"/></textElement><textFieldExpression><![CDATA[$F{estado_reserva}]]></textFieldExpression></textField>
+        </band>
+    </pageHeader>
+    <columnHeader>
+        <band height="38">
+            <staticText><reportElement x="0" y="8" width="76" height="25" backcolor="#E9ECEF" mode="Opaque"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8" isBold="true"/></textElement><text><![CDATA[ACTIVIDAD / FECHA]]></text></staticText>
+            <staticText><reportElement x="76" y="8" width="80" height="25" backcolor="#E9ECEF" mode="Opaque"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8" isBold="true"/></textElement><text><![CDATA[COMPLEJO / CATEGORÍA]]></text></staticText>
+            <staticText><reportElement x="156" y="8" width="45" height="25" backcolor="#E9ECEF" mode="Opaque"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8" isBold="true"/></textElement><text><![CDATA[%]]></text></staticText>
+            <staticText><reportElement x="201" y="8" width="78" height="25" backcolor="#E9ECEF" mode="Opaque"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8" isBold="true"/></textElement><text><![CDATA[TALONARIO / RANGO]]></text></staticText>
+            <staticText><reportElement x="279" y="8" width="55" height="25" backcolor="#E9ECEF" mode="Opaque"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8" isBold="true"/></textElement><text><![CDATA[BOLETAS VENDIDAS]]></text></staticText>
+            <staticText><reportElement x="334" y="8" width="62" height="25" backcolor="#E9ECEF" mode="Opaque"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8" isBold="true"/></textElement><text><![CDATA[PRECIO UNIT.]]></text></staticText>
+            <staticText><reportElement x="396" y="8" width="75" height="25" backcolor="#E9ECEF" mode="Opaque"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8" isBold="true"/></textElement><text><![CDATA[VENTA TOTAL]]></text></staticText>
+            <staticText><reportElement x="471" y="8" width="84" height="25" backcolor="#E9ECEF" mode="Opaque"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8" isBold="true"/></textElement><text><![CDATA[APORTE BOLETA]]></text></staticText>
+        </band>
+    </columnHeader>
+    <detail>
+        <band height="36" splitType="Stretch">
+            <textField><reportElement x="0" y="2" width="76" height="32"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8"/></textElement><textFieldExpression><![CDATA[new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{fecha_actividad})]]></textFieldExpression></textField>
+            <textField textAdjust="StretchHeight"><reportElement x="76" y="2" width="80" height="32"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8"/></textElement><textFieldExpression><![CDATA[($F{complejo} == null ? "-" : $F{complejo}) + "\n" + ($F{categoria} == null ? "-" : $F{categoria})]]></textFieldExpression></textField>
+            <textField><reportElement x="156" y="2" width="45" height="32"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8"/></textElement><textFieldExpression><![CDATA[String.format(java.util.Locale.US, "%.2f%%", $F{porcentaje_aplicado})]]></textFieldExpression></textField>
+            <textField textAdjust="StretchHeight"><reportElement x="201" y="2" width="78" height="32"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8"/></textElement><textFieldExpression><![CDATA[($F{serie_talonario} == null ? "-" : $F{serie_talonario}) + "\n" + $F{numero_inicial} + " - " + $F{numero_final}]]></textFieldExpression></textField>
+            <textField><reportElement x="279" y="2" width="55" height="32"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8"/></textElement><textFieldExpression><![CDATA[String.valueOf($F{cantidad_vendida}) + " / " + String.valueOf($F{cantidad_anuladas}) + " anul." ]]></textFieldExpression></textField>
+            <textField><reportElement x="334" y="2" width="62" height="32"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8"/></textElement><textFieldExpression><![CDATA[String.format(java.util.Locale.US, "%.2f", $F{precio_boleta})]]></textFieldExpression></textField>
+            <textField><reportElement x="396" y="2" width="75" height="32"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8"/></textElement><textFieldExpression><![CDATA[String.format(java.util.Locale.US, "%.2f", $F{total_boletas})]]></textFieldExpression></textField>
+            <textField><reportElement x="471" y="2" width="84" height="32"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="8"/></textElement><textFieldExpression><![CDATA[String.format(java.util.Locale.US, "%.2f", $F{monto_borderoux})]]></textFieldExpression></textField>
+            <line><reportElement x="0" y="35" width="555" height="1"/><graphicElement><pen lineWidth="0.25" lineColor="#D9D9D9"/></graphicElement></line>
+        </band>
+    </detail>
+    <pageFooter>
+        <band height="16"><line><reportElement x="0" y="0" width="555" height="1"/></line><textField><reportElement x="0" y="3" width="555" height="12"/><textElement textAlignment="Center"><font size="7" isItalic="true"/></textElement><textFieldExpression><![CDATA["Documento generado electrónicamente - Página " + $V{PAGE_NUMBER}]]></textFieldExpression></textField></band>
+    </pageFooter>
+    <summary>
+        <band height="125">
+            <rectangle radius="3"><reportElement x="0" y="6" width="555" height="32" backcolor="#F8F9FA"/><graphicElement><pen lineWidth="0.5" lineColor="#CCCCCC"/></graphicElement></rectangle>
+            <staticText><reportElement x="330" y="15" width="125" height="16"/><textElement textAlignment="Right"><font size="11" isBold="true"/></textElement><text><![CDATA[TOTAL A LIQUIDAR:]]></text></staticText>
+            <textField><reportElement x="460" y="15" width="85" height="16"/><textElement textAlignment="Right"><font size="11" isBold="true"/></textElement><textFieldExpression><![CDATA["Bs. " + String.format(java.util.Locale.US, "%.2f", $F{monto_total})]]></textFieldExpression></textField>
+            <staticText><reportElement x="0" y="48" width="555" height="28"/><textElement textAlignment="Justified"><font size="9"/></textElement><text><![CDATA[Este documento acredita el registro de la liquidación Borderoux y el detalle de actividades y talonarios asociados en el Sistema de Gestión de Reservas de Campos Deportivos del Gobierno Autónomo Municipal de Quillacollo.]]></text></staticText>
+            <line><reportElement x="40" y="94" width="200" height="1"/></line><line><reportElement x="315" y="94" width="200" height="1"/></line>
+            <staticText><reportElement x="40" y="98" width="200" height="14"/><textElement textAlignment="Center"><font size="9" isBold="true"/></textElement><text><![CDATA[RESPONSABLE DE DEPORTES]]></text></staticText>
+            <staticText><reportElement x="315" y="98" width="200" height="14"/><textElement textAlignment="Center"><font size="9" isBold="true"/></textElement><text><![CDATA[CONTRIBUYENTE]]></text></staticText>
+        </band>
+    </summary>
+</jasperReport>

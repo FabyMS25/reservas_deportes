@@ -8,11 +8,11 @@ import lombok.Setter;
 import lombok.experimental.Accessors;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** API contract for a Borderoux pre-liquidation, independent of booking DTOs. */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -20,17 +20,17 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ReservaBorderouxDto {
+    private Long idReservaBorderoux;
     private String uuid;
+    private boolean estado;
     private LocalDateTime fechaCreacion;
-    private LocalDateTime fechaActualizacion;
-    private String numeroReserva;
-    private String numeroTasa;
-    private BigDecimal montoTotal;
-    private String estadoReserva;
-    private String estadoValidacion;
-    private String clasificadorRuatId;
-    private String creadoPor;
-    private OrganizacionDto organizacionDto;
-    private ContribuyenteDto contribuyenteDto;
-    private List<ReservaBorderouxActividadDto> borderouxActividadesDtoList = new ArrayList<>();
+    private LocalDate fechaActividad;
+    private BigDecimal porcentajeAplicado;
+    private BigDecimal subtotal;
+    private String observaciones;
+    private ComplejoDeportivoDto complejoDto;
+    private CampoDeportivoDto campoDeportivoDto;
+    private CategoriaDeportivaDto categoriaDeportivaDto;
+    private List<ReservaBorderouxTalonarioDto> talonariosDtoList = new ArrayList<>();
+    private ReservaDto reservaDto;
 }

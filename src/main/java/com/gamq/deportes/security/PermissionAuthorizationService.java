@@ -135,16 +135,13 @@ public class PermissionAuthorizationService {
     }
 
     /** Authorization entry point for the dedicated Borderoux API contract. */
-    public boolean borderouxBody(String action, ReservaBorderouxDto dto) {
+    public boolean borderouxBody(String action, ReservaDto dto) {
         if (dto == null) return false;
-        ReservaDto reserva = new ReservaDto();
-        reserva.setUuid(dto.getUuid());
-        reserva.setTipoReserva("borderoux");
-        reserva.setContribuyenteDto(dto.getContribuyenteDto());
-        reserva.setOrganizacionDto(dto.getOrganizacionDto());
-        reserva.setEstadoReserva(dto.getEstadoReserva());
-        reserva.setEstadoValidacion(dto.getEstadoValidacion());
-        return reservationBody(action, reserva);
+        if (dto.getTipoReserva() != null && !"borderoux".equalsIgnoreCase(dto.getTipoReserva())) {
+            return false;
+        }
+        dto.setTipoReserva("borderoux");
+        return reservationBody(action, dto);
     }
 
     @Transactional(readOnly = true)

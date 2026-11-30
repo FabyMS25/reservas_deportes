@@ -72,9 +72,9 @@ public class ReservaMapper {
                     .collect(Collectors.toList()));
         }
 
-        if (reserva.getBorderouxActividadesList() != null && !reserva.getBorderouxActividadesList().isEmpty()) {
-            reservaDto.setBorderouxActividadesDtoList(reserva.getBorderouxActividadesList().stream()
-                    .map(actividad -> ReservaBorderouxActividadMapper.toDto(actividad, false))
+        if (reserva.getReservasBorderouxList() != null && !reserva.getReservasBorderouxList().isEmpty()) {
+            reservaDto.setReservasBorderouxDtoList(reserva.getReservasBorderouxList().stream()
+                    .map(borderoux -> ReservaBorderouxMapper.toDto(borderoux, false))
                     .collect(Collectors.toList()));
         }
 

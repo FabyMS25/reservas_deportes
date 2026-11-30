@@ -52,4 +52,10 @@ public interface ReservaPeriodoRepository extends JpaRepository<ReservaPeriodo, 
 
     @Query("SELECT rp FROM ReservaPeriodo rp WHERE rp.reserva.organizacion.uuid = ?1 ORDER BY rp.fechaCreacion DESC")
     List<ReservaPeriodo> findByOrganizacionUuid(String organizacionUuid);
+
+    boolean existsByEstudianteEscuelaUuidAndMesAndAño(
+            String estudianteUuid, Integer mes, Integer anio);
+
+    boolean existsByEstudianteEscuelaUuidAndMesAndAñoAndUuidNot(
+            String estudianteUuid, Integer mes, Integer anio, String uuid);
 }
