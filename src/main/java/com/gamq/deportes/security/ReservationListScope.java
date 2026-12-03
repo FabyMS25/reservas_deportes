@@ -1,6 +1,7 @@
 package com.gamq.deportes.security;
 
 import com.gamq.deportes.model.EncargadoComplejo;
+import com.gamq.deportes.model.ReservaBorderoux;
 
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Component;
@@ -85,9 +86,16 @@ public class ReservationListScope {
                                 cb.isTrue(assignment.get("activo")));
                 // Borderoux liquidations have no field: every staff member with the
                 // module permission can see them, independently of their complexes.
+                Subquery<Long> punctualResagadaDetails = query.subquery(Long.class);
+                var detail = punctualResagadaDetails.from(ReservaBorderoux.class);
+                punctualResagadaDetails.select(detail.get("idReservaBorderoux"))
+                        .where(cb.equal(detail.get("reserva"), root),
+                                detail.get("complejoDeportivo").get("uuid").in(assignments));
                 return cb.or(
                         cb.and(cb.equal(root.get("tipoReserva"), "borderoux"),
                                 cb.isNull(root.get("campoDeportivo"))),
+                        cb.and(cb.equal(root.get("tipoReserva"), "puntual_resagada"),
+                                cb.exists(punctualResagadaDetails)),
                         root.get("campoDeportivo").get("complejo").get("uuid").in(assignments)
                 );
             }

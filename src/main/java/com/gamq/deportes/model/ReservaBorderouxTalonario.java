@@ -47,10 +47,10 @@ public class ReservaBorderouxTalonario {
     @Column(name = "precio_boleta", nullable = false, precision = 12, scale = 2)
     private BigDecimal precioBoleta;
 
-    @Column(name = "numero_inicial", nullable = false)
+    @Column(name = "numero_inicial")
     private Integer numeroInicial;
 
-    @Column(name = "numero_final", nullable = false)
+    @Column(name = "numero_final")
     private Integer numeroFinal;
 
     @Column(name = "serie_talonario", length = 100)

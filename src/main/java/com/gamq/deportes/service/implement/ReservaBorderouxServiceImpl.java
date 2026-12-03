@@ -59,6 +59,40 @@ public class ReservaBorderouxServiceImpl implements ReservaBorderouxService {
 
     @Override
     @Transactional(readOnly = true)
+    public Page<ReservaDto> obtenerPuntualesRezagadas(Pageable pageable, Integer tab, String searchTerm,
+                                                       String estadoReserva, String organizacion) {
+        return reservaService.obtenerReservas(pageable, tab, searchTerm, "puntual_resagada",
+                estadoReserva, null, null, organizacion, null, null, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReservaDto findPuntualResagadaByUuid(String uuid) {
+        ReservaDto reserva = reservaService.findByUuid(uuid);
+        if (!"puntual_resagada".equalsIgnoreCase(reserva.getTipoReserva())) {
+            throw new IllegalArgumentException("El registro solicitado no es una reserva puntual rezagada");
+        }
+        return reserva;
+    }
+
+    @Override
+    public ReservaDto crearPuntualResagada(ReservaDto reservaDto) {
+        if (reservaDto == null || !"puntual_resagada".equalsIgnoreCase(reservaDto.getTipoReserva())) {
+            throw new IllegalArgumentException("El tipo de reserva debe ser puntual_resagada");
+        }
+        if (reservaDto.getFechaReserva() == null
+                || !"APROBADA".equalsIgnoreCase(reservaDto.getEstadoValidacion())
+                || !"PENDIENTE".equalsIgnoreCase(reservaDto.getEstadoReserva())
+                || !Boolean.FALSE.equals(reservaDto.getCancelacionAutomatica())
+                || reservaDto.isEsReservaGratuita()) {
+            throw new IllegalArgumentException(
+                    "El registro requiere fecha, estado aprobado, estado pendiente y no puede ser gratuito ni tener cancelación automática");
+        }
+        return reservaService.crearReserva(reservaDto);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public ClasificadorRuatDto obtenerClasificador() {
         return reservaService.obtenerClasificadorBorderoux();
     }

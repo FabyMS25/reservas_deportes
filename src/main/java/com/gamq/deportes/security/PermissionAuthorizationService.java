@@ -64,6 +64,7 @@ public class PermissionAuthorizationService {
 
     public boolean anyReservationCreate() {
         return anyReservation("CREAR")
+                || hasReservationModule("puntual_resagada", "CREAR")
                 || anyReservation("CREAR-EVENTO")
                 || anyReservation("CREAR-SOLICITUD-EVENTO")
                 || anyReservation("CREAR-PARA-ORGANIZACIONES")
@@ -117,9 +118,14 @@ public class PermissionAuthorizationService {
                 && Boolean.FALSE.equals(dto.getCancelacionAutomatica())
                 && (original == null || !Boolean.FALSE.equals(original.getCancelacionAutomatica()))
                 && !has("/reservations/recurrent", "CREAR-POSTPAGO")) return false;
-        if (staff()) return dto.getCampoDeportivoDto() == null
-                ? !"CREAR".equals(action) || "borderoux".equalsIgnoreCase(type)
-                : fieldScope(dto.getCampoDeportivoDto().getUuid());
+        if (staff()) {
+            if ("puntual_resagada".equalsIgnoreCase(type)) {
+                return lateBookingScope(dto);
+            }
+            return dto.getCampoDeportivoDto() == null
+                    ? !"CREAR".equals(action) || "borderoux".equalsIgnoreCase(type)
+                    : fieldScope(dto.getCampoDeportivoDto().getUuid());
+        }
         // A reservation addressed to an organization must be authorized through
         // that organization. Being the payer does not authorize selecting an
         // unrelated organization in a crafted request.
@@ -142,6 +148,42 @@ public class PermissionAuthorizationService {
         }
         dto.setTipoReserva("borderoux");
         return reservationBody(action, dto);
+    }
+
+    private boolean lateBookingScope(ReservaDto dto) {
+        if (admin()) return true;
+        if (!staff() || dto.getReservasBorderouxDtoList() == null
+                || dto.getReservasBorderouxDtoList().isEmpty()) return false;
+        String assignedComplex = assignments.findByUserUuid(principal().getSubject())
+                .filter(assignment -> Boolean.TRUE.equals(assignment.getActivo()))
+                .map(assignment -> assignment.getComplejo() == null
+                        ? null : assignment.getComplejo().getUuid())
+                .orElse(null);
+        if (assignedComplex == null) return false;
+        return dto.getReservasBorderouxDtoList().stream().allMatch(detail -> {
+            if (detail == null || detail.getComplejoDto() == null
+                    || !assignedComplex.equals(detail.getComplejoDto().getUuid())) return false;
+            return detail.getCampoDeportivoDto() == null
+                    || detail.getCampoDeportivoDto().getUuid() == null
+                    || fieldScope(detail.getCampoDeportivoDto().getUuid());
+        });
+    }
+
+    private boolean lateBookingScope(Reserva reserva) {
+        if (admin()) return true;
+        if (!staff() || reserva.getReservasBorderouxList() == null
+                || reserva.getReservasBorderouxList().isEmpty()) return false;
+        String assignedComplex = assignments.findByUserUuid(principal().getSubject())
+                .filter(assignment -> Boolean.TRUE.equals(assignment.getActivo()))
+                .map(assignment -> assignment.getComplejo() == null
+                        ? null : assignment.getComplejo().getUuid())
+                .orElse(null);
+        if (assignedComplex == null) return false;
+        return reserva.getReservasBorderouxList().stream().allMatch(detail ->
+                detail.getComplejoDeportivo() != null
+                        && assignedComplex.equals(detail.getComplejoDeportivo().getUuid())
+                        && (detail.getCampoDeportivo() == null
+                                || fieldScope(detail.getCampoDeportivo().getUuid())));
     }
 
     @Transactional(readOnly = true)
@@ -206,8 +248,13 @@ public class PermissionAuthorizationService {
     public boolean ticket(String kind, String uuid) {
         if (uuid == null) return false;
         java.util.Optional<Reserva> direct = reservations.findByUuid(uuid);
-        if (direct.isPresent()) return kind.equalsIgnoreCase(direct.get().getTipoReserva())
-                && allowedReservation("GENERAR TICKET", direct.get());
+        if (direct.isPresent()) {
+            Reserva reserva = direct.get();
+            boolean matchingType = kind.equalsIgnoreCase(reserva.getTipoReserva())
+                    || ("borderoux".equalsIgnoreCase(kind)
+                    && "puntual_resagada".equalsIgnoreCase(reserva.getTipoReserva()));
+            return matchingType && allowedReservation("GENERAR TICKET", reserva);
+        }
         return child(kind, "GENERAR TICKET", uuid);
     }
 
@@ -223,6 +270,9 @@ public class PermissionAuthorizationService {
     private boolean allowedReservation(String action, Reserva r) {
         if (r == null || !hasReservationModule(r.getTipoReserva(), action)) return false;
         if (staff()) {
+            if ("puntual_resagada".equalsIgnoreCase(r.getTipoReserva())) {
+                return lateBookingScope(r);
+            }
             if (r.getCampoDeportivo() == null) return "borderoux".equalsIgnoreCase(r.getTipoReserva());
             return fieldScope(r.getCampoDeportivo().getUuid());
         }
@@ -254,14 +304,17 @@ public class PermissionAuthorizationService {
         return !linked.isEmpty() && linked.stream().allMatch(r -> allowedReservation(action, r.getReserva()));
     }
 
-    /**
-     * Borderoux now has its own menu route, but existing roles were granted
-     * /reservations/schools. Both routes authorize Borderoux so no role loses
-     * access while the menu is rolled out.
-     */
     private boolean hasReservationModule(String type, String action) {
-        if (has(moduleForType(type), action)) return true;
-        return "borderoux".equalsIgnoreCase(type) && has("/reservations/schools", action);
+        if ("puntual_resagada".equalsIgnoreCase(type)) {
+            String menuAction = switch (action) {
+                case "VER" -> "VER-RESAGADOS";
+                case "CREAR" -> "CREAR-RESAGADO";
+                case "ANULAR" -> "ANULAR-RESAGADO";
+                default -> action;
+            };
+            return has("/reservations/one-time", menuAction);
+        }
+        return has(moduleForType(type), action);
     }
 
     /**
@@ -329,9 +382,8 @@ public class PermissionAuthorizationService {
             case "puntual": return "/reservations/one-time";
             case "recurrente": return "/reservations/recurrent";
             case "periodo": return "/reservations/schools";
-            // Borderoux has its own module; /reservations/schools is still
-            // accepted as the legacy route in hasReservationModule().
             case "borderoux": return "/reservations/borderoux";
+            case "puntual_resagada": return "/reservations/one-time";
             default: return "";
         }
     }

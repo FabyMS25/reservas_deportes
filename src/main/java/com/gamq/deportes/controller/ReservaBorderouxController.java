@@ -39,7 +39,7 @@ public class ReservaBorderouxController {
     }
 
     @GetMapping("/clasificador")
-    @PreAuthorize("@permissions.has('/reservations/borderoux','CREAR')")
+    @PreAuthorize("@permissions.has('/reservations/borderoux','CREAR') or @permissions.reservationType('CREAR','puntual_resagada')")
     public Response clasificador() {
         return Response.ok().setPayload(borderouxService.obtenerClasificador());
     }
@@ -54,5 +54,34 @@ public class ReservaBorderouxController {
     @PreAuthorize("@permissions.borderouxBody('CREAR',#p0)")
     public Response crear(@RequestBody ReservaDto reservaDto) {
         return Response.ok().setPayload(borderouxService.crear(reservaDto));
+    }
+
+    @GetMapping("/puntuales-rezagadas")
+    @PreAuthorize("@permissions.reservationType('VER','puntual_resagada')")
+    public Response obtenerPuntualesRezagadas(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) Integer tab,
+            @RequestParam(required = false) String searchTerm,
+            @RequestParam(required = false) String estadoReserva,
+            @RequestParam(required = false) String organization,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDirection) {
+        Pageable pageable = PageRequest.of(page, size,
+                ReservaServiceImpl.ordenListado(sortBy, sortDirection, "puntual_resagada"));
+        return Response.ok().setPayload(borderouxService.obtenerPuntualesRezagadas(
+                pageable, tab, searchTerm, estadoReserva, organization));
+    }
+
+    @GetMapping("/puntuales-rezagadas/{uuid}")
+    @PreAuthorize("@permissions.reservation('VER',#p0)")
+    public Response buscarPuntualResagada(@PathVariable String uuid) {
+        return Response.ok().setPayload(borderouxService.findPuntualResagadaByUuid(uuid));
+    }
+
+    @PostMapping("/puntuales-rezagadas")
+    @PreAuthorize("@permissions.reservationBody('CREAR',#p0)")
+    public Response crearPuntualResagada(@RequestBody ReservaDto reservaDto) {
+        return Response.ok().setPayload(borderouxService.crearPuntualResagada(reservaDto));
     }
 }

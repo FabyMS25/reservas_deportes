@@ -51,7 +51,7 @@ public class ReservaBorderoux {
     @Column(name = "fecha_actividad", nullable = false)
     private LocalDate fechaActividad;
 
-    @Column(name = "porcentaje_aplicado", nullable = false, precision = 5, scale = 2)
+    @Column(name = "porcentaje_aplicado", precision = 5, scale = 2)
     private BigDecimal porcentajeAplicado;
 
     @Column(name = "subtotal", nullable = false, precision = 12, scale = 2)

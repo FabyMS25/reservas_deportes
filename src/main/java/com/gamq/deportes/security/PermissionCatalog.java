@@ -21,9 +21,13 @@ public class PermissionCatalog {
         if (!validRoute(route) || action == null || action.isBlank()) {
             return "";
         }
+        return digest(route + "|" + action);
+    }
+
+    private static String digest(String value) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest((route + "|" + action).getBytes(StandardCharsets.UTF_8));
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
         } catch (java.security.NoSuchAlgorithmException ex) {
             throw new IllegalStateException(ex);

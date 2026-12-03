@@ -32,7 +32,7 @@ public class CategoriaController {
         }
     }
     @GetMapping("/borderoux")
-    @PreAuthorize("@permissions.has('/reservations/borderoux','VER') or @permissions.has('/reservations/borderoux','CREAR')")
+    @PreAuthorize("@permissions.has('/reservations/borderoux','VER') or @permissions.has('/reservations/borderoux','CREAR') or @permissions.reservationType('VER','puntual_resagada') or @permissions.reservationType('CREAR','puntual_resagada')")
     public Response categoriasBorderoux() {
         return Response.ok().setPayload(categoriaService.obtenerCategorias().stream()
                 .filter(CategoriaDeportivaDto::isActivo)

@@ -28,6 +28,7 @@ class PermissionCatalogTest {
         menu.add(action("Reservas Puntuales", "VER", "/reservations/one-time"));
         menu.add(action("Reservas Puntuales", "CREAR", "/reservations/details"));
         menu.add(action("Reservas Puntuales", "GENERAR TICKET", "/reservations/ticket"));
+        menu.add(action("Reservas Puntuales", "CREAR-RESAGADO", "/reservations/one-time"));
         menu.add(action("Reservas Recurrentes", "VER", "/reservations/recurrent"));
         menu.add(action("Reservas Recurrentes", "CREAR", "/reservations/details"));
         menu.add(action("Reservas Recurrentes", "GENERAR TICKET", "/reservations/ticket"));
@@ -38,6 +39,7 @@ class PermissionCatalogTest {
                 PermissionCatalog.key("/reservations/one-time", "VER"),
                 PermissionCatalog.key("/reservations/one-time", "CREAR"),
                 PermissionCatalog.key("/reservations/one-time", "GENERAR TICKET"),
+                PermissionCatalog.key("/reservations/one-time", "CREAR-RESAGADO"),
                 PermissionCatalog.key("/reservations/recurrent", "VER"),
                 PermissionCatalog.key("/reservations/recurrent", "CREAR"),
                 PermissionCatalog.key("/reservations/recurrent", "GENERAR TICKET")
@@ -46,6 +48,7 @@ class PermissionCatalogTest {
         assertEquals("/reservations/one-time", menu.get(1).path("permissionRoute").asText());
         assertEquals("/reservations/ticket", menu.get(2).path("ruta").asText());
         assertEquals("/reservations/one-time", menu.get(2).path("permissionRoute").asText());
+        assertEquals("/reservations/one-time", menu.get(3).path("permissionRoute").asText());
         assertEquals("/reservations/recurrent", menu.get(4).path("permissionRoute").asText());
         assertEquals("/reservations/recurrent", menu.get(5).path("permissionRoute").asText());
     }

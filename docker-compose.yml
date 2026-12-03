@@ -13,7 +13,7 @@ services:
     image: deportes-fe
     container_name: deportes-fe
     build:
-      context: ../deportes-fe
+      context: ./deportes-fe
       dockerfile: Dockerfile
     pull_policy: build
     ports:
@@ -25,7 +25,7 @@ services:
     image: deportes-be
     container_name: deportes-be
     build:
-      context: .
+      context: ./deportes-fe
       dockerfile: Dockerfile
     pull_policy: build
     env_file: .env
@@ -33,7 +33,6 @@ services:
       - "127.0.0.1:8085:8085"
     restart: unless-stopped
     logging: *logging
-
 
 #  pg-deportes:
 #    image: dpage/pgadmin4:9.18

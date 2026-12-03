@@ -14,5 +14,9 @@ public interface ReservaBorderouxService {
                                        String estadoReserva, String organizacion);
     ReservaDto findByUuid(String uuid);
     ReservaDto crear(ReservaDto reservaDto);
+    Page<ReservaDto> obtenerPuntualesRezagadas(Pageable pageable, Integer tab, String searchTerm,
+                                               String estadoReserva, String organizacion);
+    ReservaDto findPuntualResagadaByUuid(String uuid);
+    ReservaDto crearPuntualResagada(ReservaDto reservaDto);
     ClasificadorRuatDto obtenerClasificador();
 }

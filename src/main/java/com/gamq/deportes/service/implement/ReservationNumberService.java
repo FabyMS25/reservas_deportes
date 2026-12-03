@@ -34,7 +34,8 @@ public class ReservationNumberService {
             "puntual", "P",
             "recurrente", "R",
             "periodo", "E",
-            "borderoux", "B"
+            "borderoux", "B",
+            "puntual_resagada", "P"
     );
 
     /**
@@ -49,7 +50,7 @@ public class ReservationNumberService {
         String tipoLower = tipoReserva.toLowerCase().trim();
         if (!TIPO_PREFIX_MAP.containsKey(tipoLower)) {
             throw new IllegalArgumentException(
-                    "Tipo de reserva inválido. Debe ser: puntual, recurrente, periodo o borderoux");
+                    "Tipo de reserva inválido. Debe ser: puntual, puntual_resagada, recurrente, periodo o borderoux");
         }
 
         return TIPO_PREFIX_MAP.get(tipoLower);
@@ -192,7 +193,11 @@ public class ReservationNumberService {
     }
 
     private String clave(String tipoReserva) {
-        return CONSECUTIVO_PREFIX + tipoReserva.toLowerCase().trim();
+        String normalizedType = tipoReserva.toLowerCase().trim();
+        if ("puntual_resagada".equals(normalizedType)) {
+            normalizedType = "puntual";
+        }
+        return CONSECUTIVO_PREFIX + normalizedType;
     }
 
     private String format(String prefix, long number, int gestion) {

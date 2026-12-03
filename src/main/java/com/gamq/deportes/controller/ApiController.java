@@ -54,7 +54,7 @@ public class ApiController {
     }
     @Operation(summary = "Crea una tasa en RUAT")
     @PostMapping("/creartasa")
-    @PreAuthorize("@permissions.anyReservation('CREAR')")
+    @PreAuthorize("@permissions.anyReservation('CREAR') or @permissions.reservationType('CREAR','puntual_resagada')")
     public ResponseEntity<?> crearTasa(@RequestBody TasaToken tasaToken) {
 
         try{
