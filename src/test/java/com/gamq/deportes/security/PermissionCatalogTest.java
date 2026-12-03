@@ -175,6 +175,29 @@ class PermissionCatalogTest {
     }
 
     @Test
+    void doesNotGrantNestedPermissionDefinitionsThatAreNotDirectUserPermissions() {
+        ObjectNode parent = action("Reservas", "", "");
+        parent.put("uuid", "usuarios-parent-id");
+        parent.withArray("permisoHijoListDto")
+                .add(action("Reservas Puntuales", "VER-RESAGADOS", "/reservations/one-time"))
+                .add(action("Reservas Puntuales", "CREAR-RESAGADO", "/reservations/one-time"));
+
+        ObjectNode view = action("Reservas Puntuales", "VER", "/reservations/one-time");
+        view.set("permisoPadreDto", parent.deepCopy());
+        ObjectNode create = action("Reservas Puntuales", "CREAR", "/reservations/details");
+        create.set("permisoPadreDto", parent.deepCopy());
+        ArrayNode source = mapper.createArrayNode().add(parent).add(view).add(create);
+
+        ArrayNode normalized = new MenuResponseNormalizer(mapper).normalize(source);
+        Set<String> permissions = catalog.fromMenu(normalized, "SIS-013", "DEPORTESAPP");
+
+        assertTrue(permissions.contains(PermissionCatalog.key("/reservations/one-time", "VER")));
+        assertTrue(permissions.contains(PermissionCatalog.key("/reservations/one-time", "CREAR")));
+        assertFalse(permissions.contains(PermissionCatalog.key("/reservations/one-time", "VER-RESAGADOS")));
+        assertFalse(permissions.contains(PermissionCatalog.key("/reservations/one-time", "CREAR-RESAGADO")));
+    }
+
+    @Test
     void continuesCollectingMatchingPermissionsBelowAnUnrelatedParent() {
         ArrayNode menu = mapper.createArrayNode();
         ObjectNode wrapper = action("Other module", "", "");

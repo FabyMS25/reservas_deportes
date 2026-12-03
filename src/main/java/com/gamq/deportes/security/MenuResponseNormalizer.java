@@ -15,13 +15,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Converts any source menu into the single response shape consumed by the UI.
+ * Converts direct user permission rows into the single response shape consumed by the UI.
  *
  * <p>Usuarios remains the source for staff and administrators. The taxpayer
- * JSON remains the source for taxpayers. This class only removes transport
- * identifiers and repeated action rows, then builds one navigation node per
- * module. The remaining module actions are nested authorization entries and
- * never become duplicate sidebar links.</p>
+ * JSON remains the source for taxpayers. Nested child lists from Usuarios are
+ * permission definitions, not proof of user assignment, so only direct rows
+ * are normalized. This class removes transport identifiers and repeated
+ * action rows, then builds one navigation node per module. Additional assigned
+ * actions are nested authorization entries, never duplicate sidebar links.</p>
  */
 @Component
 public class MenuResponseNormalizer {
@@ -33,7 +34,7 @@ public class MenuResponseNormalizer {
 
     public ArrayNode normalize(JsonNode source) {
         List<ActionSource> actions = new ArrayList<>();
-        collect(source, null, actions);
+        collect(source, actions);
 
         Map<String, String> viewRoutes = new LinkedHashMap<>();
         for (ActionSource action : actions) {
@@ -85,23 +86,19 @@ public class MenuResponseNormalizer {
         return result;
     }
 
-    private void collect(JsonNode node, JsonNode inheritedParent, List<ActionSource> actions) {
+    private void collect(JsonNode node, List<ActionSource> actions) {
         if (node == null || node.isNull()) return;
         if (node.isArray()) {
-            node.forEach(item -> collect(item, inheritedParent, actions));
+            node.forEach(item -> collect(item, actions));
             return;
         }
         if (!node.isObject()) return;
 
-        JsonNode ownParent = node.path("permisoPadreDto").isObject() ? node.path("permisoPadreDto") : inheritedParent;
         String action = text(node, "accion");
         if (!action.isBlank() && !text(node, "nombreMenu").isBlank()) {
-            actions.add(new ActionSource((ObjectNode) node, ownParent, ""));
+            JsonNode parent = node.path("permisoPadreDto").isObject() ? node.path("permisoPadreDto") : null;
+            actions.add(new ActionSource((ObjectNode) node, parent, ""));
         }
-
-        JsonNode children = node.path("permisoHijoListDto");
-        JsonNode childParent = action.isBlank() && !text(node, "nombreMenu").isBlank() ? node : inheritedParent;
-        collect(children, childParent, actions);
     }
 
     private ObjectNode moduleNode(Module module) {
