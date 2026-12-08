@@ -111,6 +111,25 @@ public class ReservationListScope {
         };
     }
 
+    /** Additional school base reservations visible to an authorized tutor. */
+    public Specification<com.gamq.deportes.model.Reserva> basesForTutor(String schoolUuid) {
+        DeportesPrincipal principal = permissions.principal();
+        boolean allowed = principal != null && !permissions.staff()
+                && permissions.has("/reservations/schools", "CREAR");
+        return (root, query, cb) -> {
+            if (!allowed) return cb.disjunction();
+            Subquery<Long> enrollment = query.subquery(Long.class);
+            var student = enrollment.from(com.gamq.deportes.model.EstudianteEscuela.class);
+            enrollment.select(student.get("idEstudiante"))
+                    .where(cb.isTrue(student.get("activo")),
+                            cb.isNull(student.get("fechaBaja")),
+                            cb.equal(student.get("contribuyenteDto").get("uuid"), principal.getSubject()),
+                            cb.equal(student.get("organizacionDto").get("uuid"), schoolUuid));
+            return cb.and(cb.equal(root.get("tipoReserva"), "recurrente"),
+                    cb.equal(root.get("organizacion").get("uuid"), schoolUuid), cb.exists(enrollment));
+        };
+    }
+
     /** Scope for the grouped monthly reservation list, including enrollment sponsors. */
     public Specification<com.gamq.deportes.model.Reserva> periodReservations() {
         DeportesPrincipal principal = permissions.principal();

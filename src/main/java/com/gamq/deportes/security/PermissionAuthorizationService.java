@@ -126,13 +126,12 @@ public class PermissionAuthorizationService {
                     ? !"CREAR".equals(action) || "borderoux".equalsIgnoreCase(type)
                     : fieldScope(dto.getCampoDeportivoDto().getUuid());
         }
-        // A reservation addressed to an organization must be authorized through
-        // that organization. Being the payer does not authorize selecting an
-        // unrelated organization in a crafted request.
         boolean own = dto.getContribuyenteDto() != null ? self(dto.getContribuyenteDto().getUuid())
                 : original != null && original.getContribuyente() != null && self(original.getContribuyente().getUuid());
         boolean representative = dto.getOrganizacionDto() != null ? represents(dto.getOrganizacionDto().getUuid())
                 : original != null && original.getOrganizacion() != null && represents(original.getOrganizacion().getUuid());
+        // The service checks every selected enrollment against its school and tutor/representative.
+        if ("periodo".equalsIgnoreCase(type) && "CREAR".equals(action)) return own;
         if (("periodo".equalsIgnoreCase(type) || "borderoux".equalsIgnoreCase(type))
                 && WRITE_ACTIONS.contains(action)) return representative;
         boolean destinationIsOrganization = dto.getOrganizacionDto() != null
@@ -140,7 +139,6 @@ public class PermissionAuthorizationService {
         return destinationIsOrganization ? representative : own;
     }
 
-    /** Authorization entry point for the dedicated Borderoux API contract. */
     public boolean borderouxBody(String action, ReservaDto dto) {
         if (dto == null) return false;
         if (dto.getTipoReserva() != null && !"borderoux".equalsIgnoreCase(dto.getTipoReserva())) {
@@ -277,6 +275,8 @@ public class PermissionAuthorizationService {
             return fieldScope(r.getCampoDeportivo().getUuid());
         }
         boolean representative = r.getOrganizacion() != null && represents(r.getOrganizacion().getUuid());
+        if ("periodo".equalsIgnoreCase(r.getTipoReserva()) && "ANULAR".equals(action))
+            return representative || (r.getContribuyente() != null && self(r.getContribuyente().getUuid()));
         if (("periodo".equalsIgnoreCase(r.getTipoReserva()) || "borderoux".equalsIgnoreCase(r.getTipoReserva()))
                 && WRITE_ACTIONS.contains(action)) return representative;
         return representative || (r.getContribuyente() != null && self(r.getContribuyente().getUuid()));
@@ -332,7 +332,9 @@ public class PermissionAuthorizationService {
                 && "por_club".equalsIgnoreCase(dto.getTarifaDto().getTipoCobro());
         boolean organizacion = dto.getOrganizacionDto() != null
                 && dto.getOrganizacionDto().getUuid() != null;
-        boolean requiereAprobacionCampo = dto.getCampoDeportivoDto() != null
+        boolean requiereAprobacionCampo = ("puntual".equalsIgnoreCase(type)
+                || "recurrente".equalsIgnoreCase(type))
+                && dto.getCampoDeportivoDto() != null
                 && dto.getCampoDeportivoDto().getUuid() != null
                 && fields.findByUuid(dto.getCampoDeportivoDto().getUuid())
                         .map(campo -> Boolean.TRUE.equals(campo.getRequiereAprobacion()))
@@ -346,7 +348,8 @@ public class PermissionAuthorizationService {
                         "CREAR-PARA-ORGANIZACIONES",
                         "CREAR-SOLICITUD-PARA-ORGANIZACIONES");
             }
-            return hasReservationModule(type, solicitud ? "CREAR-SOLICITUD" : "CREAR");
+            return hasSpecialReservationCreatePermission(type, solicitud,
+                    "CREAR", "CREAR-SOLICITUD");
         }
         if ("puntual".equalsIgnoreCase(type)) {
             if (evento && !hasSpecialReservationCreatePermission(type, solicitud,

@@ -362,6 +362,29 @@ public class ReservaRuatRevisionService {
         return true;
     }
 
+    boolean anularParaCancelacionManual(Reserva reserva, Resultado result, String motivo, String observacion) {
+        AnularTasaRequest request = new AnularTasaRequest();
+        request.setNumeroTasa(reserva.getNumeroTasa());
+        request.setMotivoTasa(motivo);
+        request.setObservacion(observacion);
+        AnularTasaToken token = new AnularTasaToken();
+        token.setAnular(request);
+        ResponseEntity<byte[]> response;
+        try {
+            response = ruat.anularTasa(token);
+        } catch (RuntimeException ex) {
+            sinRespuesta(result, ex);
+            return false;
+        }
+        JsonNode body = registrarRespuesta(result, response);
+        if (!confirmada(response, body)) {
+            respuestaNoAceptada(result, response);
+            return false;
+        }
+        result.setRuat("ANULACION_CONFIRMADA");
+        return true;
+    }
+
     boolean confirmada(ResponseEntity<byte[]> response, JsonNode body) {
         return response != null && response.getStatusCode().is2xxSuccessful() && body.isObject()
                 && "true".equalsIgnoreCase(body.path("continuarFlujo").asText());

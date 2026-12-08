@@ -69,11 +69,8 @@ public class ApiController {
     @PostMapping("/anulartasa")
     @PreAuthorize("#p0 != null and #p0.anular != null and @permissions.ruatRate('ANULAR',#p0.anular.numeroTasa)")
     public ResponseEntity<?> anularTasa(@RequestBody AnularTasaToken anularTasaToken) {
-        try {
-            return apiService.anularTasa(anularTasaToken);
-        } catch (Exception ex) {
-            return toRuatHttpError(ex);
-        }
+        return ResponseEntity.status(410).body(java.util.Map.of(
+                "mensaje", "Utilice la cancelación de la reserva para anular la tasa y actualizar su estado."));
     }
     @Operation(summary = "Registro de Contribuyente")
     @PostMapping("/registro")

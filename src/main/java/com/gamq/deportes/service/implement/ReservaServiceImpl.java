@@ -172,6 +172,10 @@ public class ReservaServiceImpl implements ReservaService {
     ) {
 
         Specification<Reserva> spec = listScope.reservations();
+        if (!revisarEstados && "recurrente".equalsIgnoreCase(typeReserva)
+                && organization != null && !organization.isBlank()) {
+            spec = spec.or(listScope.basesForTutor(organization));
+        }
         final Specification<Reserva> reviewScope = typeReserva == null || typeReserva.isBlank() ? spec
                 : spec.and((root, query, cb) -> cb.equal(root.get("tipoReserva"), typeReserva));
 
@@ -503,7 +507,8 @@ public class ReservaServiceImpl implements ReservaService {
         }
         validarReglasOperativasDeReserva(reservaDto, campoDeportivo);
         validarConflictosFinales(reservaDto, campoDeportivo);
-        aplicarSolicitudPorAprobacionDeCampo(reservaDto, campoDeportivo);
+        PoliticaEstadoReservaCreacion.validar(reservaDto, campoDeportivo,
+                isContributorRequest());
         Contribuyente contribuyente = getContribuyente(reservaDto.getContribuyenteDto().getUuid());
         validarContribuyentePropio(contribuyente);
         validateTaxpayerEligibleForReservation(contribuyente);
@@ -620,7 +625,7 @@ public class ReservaServiceImpl implements ReservaService {
         if (esPeriodo) {
             validarContribuyentePuedeGenerarMensualidad(nuevaReserva);
             agregarDetallesPeriodo(nuevaReserva, reservaDto.getReservasPeriodoDtoList());
-            recalcularTotalMensualidad(nuevaReserva, reservaDto.getMontoTotal());
+            validarTotalMensualidad(nuevaReserva, reservaDto.getMontoTotal());
             if (nuevaReserva.getNumeroTasa() == null || nuevaReserva.getNumeroTasa().isBlank()) {
                 throw new IllegalArgumentException("La mensualidad requiere el número de tasa generado en RUAT");
             }
@@ -1114,8 +1119,9 @@ public class ReservaServiceImpl implements ReservaService {
             return resultado.setResultado("SIN_CAMBIOS")
                     .setDetalleLocal("Solo se puede registrar la cancelación de una tasa pendiente de pago.");
         }
-        // RUAT is called first through /api/ruat/anulartasa. This endpoint only
-        // records the local cancellation after that annulment has been confirmed.
+        if (tieneTasa && !ruatRevisionService.anularParaCancelacionManual(reserva, resultado, motivo, observacion)) {
+            return resultado;
+        }
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         anuladoPor = authentication != null && authentication.getPrincipal() instanceof DeportesPrincipal
@@ -1191,17 +1197,6 @@ public class ReservaServiceImpl implements ReservaService {
     private ComplejoDeportivo getComplejoDeportivo(String uuid) {
         return complejoDeportivoRepository.findByUuid(uuid)
                 .orElseThrow(() -> new NotFoundException(COMPLEJO, uuid));
-    }
-
-    /** Contributors cannot persist a direct reservation for a field that
-     * requires approval. The frontend resolves this at tariff selection; the
-     * final create operation enforces the same outcome from persisted data. */
-    private void aplicarSolicitudPorAprobacionDeCampo(ReservaDto dto, CampoDeportivo campo) {
-        if (!isContributorRequest() || campo == null || !Boolean.TRUE.equals(campo.getRequiereAprobacion())) {
-            return;
-        }
-        dto.setEstadoValidacion("PENDIENTE");
-        dto.setEstadoReserva("SOLICITADA");
     }
 
     private Contribuyente getContribuyente(String uuid) {
@@ -1432,7 +1427,6 @@ public class ReservaServiceImpl implements ReservaService {
                 }
 
                 ReservaBorderouxTalonario talonario = ReservaBorderouxTalonarioMapper.toEntity(talonarioDto);
-                talonario.setPrecioBoleta(precio);
                 talonario.setNumeroInicial(numeroInicial);
                 talonario.setNumeroFinal(numeroFinal);
                 talonario.setSerieTalonario(talonarioDto.getSerieTalonario() == null
@@ -1440,8 +1434,6 @@ public class ReservaServiceImpl implements ReservaService {
                 talonario.setCantidad(cantidad);
                 talonario.setCantidadAnuladas(cantidadAnuladas);
                 talonario.setCantidadVendida(cantidadVendida);
-                talonario.setTotalBoletas(totalBoletas);
-                talonario.setMontoBorderoux(montoBorderoux);
                 talonario.setReservaBorderoux(borderoux);
                 borderoux.getTalonariosList().add(talonario);
 
@@ -1453,7 +1445,6 @@ public class ReservaServiceImpl implements ReservaService {
                     .compareTo(subtotalEnviado.setScale(2, RoundingMode.HALF_UP)) != 0) {
                 throw new IllegalArgumentException("El subtotal Borderoux no coincide con los importes de los talonarios");
             }
-            borderoux.setSubtotal(subtotalEnviado.setScale(2, RoundingMode.HALF_UP));
             reserva.getReservasBorderouxList().add(borderoux);
             totalLiquidacion = totalLiquidacion.add(borderoux.getSubtotal());
         }
@@ -1532,10 +1523,6 @@ public class ReservaServiceImpl implements ReservaService {
                 throw new IllegalArgumentException(
                         "La inscripción del estudiante no pertenece a la escuela de la mensualidad");
             }
-            if (base.getContribuyente() == null || inscripcion.getContribuyenteDto() == null
-                    || !base.getContribuyente().getUuid().equals(inscripcion.getContribuyenteDto().getUuid())) {
-                throw new IllegalArgumentException("El estudiante no pertenece al contribuyente de la reserva recurrente base");
-            }
             validarAccesoMensualidadParaContribuyente(inscripcion, reserva);
             // A student can have one monthly charge per school and month. The
             // enrollment identifies that student-school relationship; the
@@ -1556,7 +1543,7 @@ public class ReservaServiceImpl implements ReservaService {
     /** Monthly charges always use the persisted school rate.  The submitted
      * amount is checked only to ensure that the browser displayed this exact
      * same calculation; the recurrent reservation's own tariff is never used. */
-    private void recalcularTotalMensualidad(Reserva reserva, BigDecimal montoEnviado) {
+    private void validarTotalMensualidad(Reserva reserva, BigDecimal montoEnviado) {
         Organizacion escuela = reserva.getOrganizacion();
         if (escuela == null || !escuela.requierePagoMensual()) {
             throw new IllegalArgumentException("La escuela no tiene una tarifa mensual de pago configurada");
@@ -1568,7 +1555,6 @@ public class ReservaServiceImpl implements ReservaService {
         if (esperado.compareTo(enviado) != 0) {
             throw new IllegalArgumentException("El total enviado no coincide con la tarifa mensual de la escuela y los detalles seleccionados");
         }
-        reserva.setMontoTotal(esperado);
     }
 
     private void actualizarDetallesPeriodo(
@@ -1849,11 +1835,15 @@ public class ReservaServiceImpl implements ReservaService {
         if (!escuelaMunicipalHabilitada && !deportistaEliteSinOrganizacion) {
             throw new IllegalArgumentException("La reserva gratuita no cumple las condiciones del beneficio");
         }
-        dto.setMontoTotal(BigDecimal.ZERO);
+        if (dto.getMontoTotal() == null || dto.getMontoTotal().signum() != 0) {
+            throw new IllegalArgumentException("El monto total de una reserva gratuita debe ser cero");
+        }
         if (dto.getTarifaDetallesDtoList() != null) {
             dto.getTarifaDetallesDtoList().forEach(detalle -> {
-                detalle.setSubtotal(BigDecimal.ZERO);
-                detalle.setPrecioUnitario(BigDecimal.ZERO);
+                if (detalle == null || detalle.getSubtotal() == null || detalle.getSubtotal().signum() != 0
+                        || detalle.getPrecioUnitario() == null || detalle.getPrecioUnitario().signum() != 0) {
+                    throw new IllegalArgumentException("Los importes de una reserva gratuita deben ser cero");
+                }
             });
         }
     }
