@@ -1128,9 +1128,6 @@ public class ReservaServiceImpl implements ReservaService {
                 ? ((DeportesPrincipal) authentication.getPrincipal()).getSubject() : null;
 
         reserva.setEstadoReserva("CANCELADA");
-        if (reserva.getReservasPeriodoList() != null) {
-            reserva.getReservasPeriodoList().forEach(periodo -> periodo.setEstado(true));
-        }
         reserva.setMotivoRechazo(motivo);
         reserva.setAnuladoPor(anuladoPor);
         reserva.setFechaActualizacion(LocalDateTime.now());

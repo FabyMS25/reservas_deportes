@@ -53,9 +53,15 @@ public interface ReservaPeriodoRepository extends JpaRepository<ReservaPeriodo, 
     @Query("SELECT rp FROM ReservaPeriodo rp WHERE rp.reserva.organizacion.uuid = ?1 ORDER BY rp.fechaCreacion DESC")
     List<ReservaPeriodo> findByOrganizacionUuid(String organizacionUuid);
 
+    @Query("SELECT CASE WHEN COUNT(rp) > 0 THEN true ELSE false END FROM ReservaPeriodo rp " +
+            "WHERE rp.estudianteEscuela.uuid = :estudianteUuid AND rp.mes = :mes AND rp.año = :anio " +
+            "AND UPPER(COALESCE(rp.reserva.estadoReserva, '')) NOT IN ('CANCELADA', 'EXPIRADA')")
     boolean existsByEstudianteEscuelaUuidAndMesAndAño(
-            String estudianteUuid, Integer mes, Integer anio);
+            @Param("estudianteUuid") String estudianteUuid, @Param("mes") Integer mes, @Param("anio") Integer anio);
 
+    @Query("SELECT CASE WHEN COUNT(rp) > 0 THEN true ELSE false END FROM ReservaPeriodo rp " +
+            "WHERE rp.estudianteEscuela.uuid = :estudianteUuid AND rp.mes = :mes AND rp.año = :anio " +
+            "AND rp.uuid <> :uuid AND UPPER(COALESCE(rp.reserva.estadoReserva, '')) NOT IN ('CANCELADA', 'EXPIRADA')")
     boolean existsByEstudianteEscuelaUuidAndMesAndAñoAndUuidNot(
-            String estudianteUuid, Integer mes, Integer anio, String uuid);
+            @Param("estudianteUuid") String estudianteUuid, @Param("mes") Integer mes, @Param("anio") Integer anio, @Param("uuid") String uuid);
 }
