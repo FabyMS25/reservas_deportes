@@ -7,6 +7,8 @@
     <parameter name="fechaIni" class="java.util.Date"/>
     <parameter name="fechaFin" class="java.util.Date"/>
     <parameter name="estado" class="java.lang.String"/>
+    <parameter name="estadoPago" class="java.lang.String"/>
+    <parameter name="tipoReserva" class="java.lang.String"/>
     <parameter name="complejo" class="java.lang.String"/>
     <parameter name="organizacion" class="java.lang.String"/>
     <parameter name="logo64" class="java.lang.String" isForPrompting="false">
@@ -28,6 +30,7 @@ WITH talonarios_por_actividad AS (
       LEFT JOIN campos_deportivos campo ON campo.id_campo = rb.id_campo
       LEFT JOIN complejos_deportivos campo_complejo ON campo_complejo.id_complejo = campo.id_complejo
      WHERE rb.estado = false
+       AND rb.fecha_actividad BETWEEN CAST($P{fechaIni} AS DATE) AND CAST($P{fechaFin} AS DATE)
 ), complejos_por_reserva AS (
     SELECT id_reserva, STRING_AGG(nombre_complejo, ', ' ORDER BY nombre_complejo) AS complejos
       FROM complejos_distintos
@@ -40,6 +43,7 @@ WITH talonarios_por_actividad AS (
       FROM reservas_borderoux rb
       LEFT JOIN talonarios_por_actividad ta ON ta.id_reserva_borderoux_actividad = rb.id_reserva_borderoux
      WHERE rb.estado = false
+       AND rb.fecha_actividad BETWEEN CAST($P{fechaIni} AS DATE) AND CAST($P{fechaFin} AS DATE)
      GROUP BY rb.id_reserva
 )
 SELECT r.numero_reserva,
@@ -60,9 +64,22 @@ SELECT r.numero_reserva,
   LEFT JOIN actividades_por_reserva apr ON apr.id_reserva = r.id_reserva
   LEFT JOIN complejos_por_reserva cpr ON cpr.id_reserva = r.id_reserva
  WHERE r.estado = false
-   AND r.tipo_reserva = 'borderoux'
-   AND r.fecha_reserva::date BETWEEN CAST($P{fechaIni} AS DATE) AND CAST($P{fechaFin} AS DATE)
+   AND r.tipo_reserva = $P{tipoReserva}
+   AND EXISTS (
+       SELECT 1
+         FROM reservas_borderoux rb_date
+        WHERE rb_date.id_reserva = r.id_reserva
+          AND rb_date.estado = false
+          AND rb_date.fecha_actividad BETWEEN CAST($P{fechaIni} AS DATE) AND CAST($P{fechaFin} AS DATE)
+   )
    AND r.estado_reserva LIKE $P{estado}
+   AND ($P{estadoPago} = '%' OR EXISTS (
+       SELECT 1
+         FROM pagos pa
+        WHERE pa.id_reserva = r.id_reserva
+          AND pa.estado = false
+          AND UPPER(pa.estado_pago) LIKE UPPER($P{estadoPago})
+   ))
    AND COALESCE(o.nombre, '') LIKE $P{organizacion}
    AND ($P{complejo} = '%' OR EXISTS (
        SELECT 1
@@ -72,6 +89,7 @@ SELECT r.numero_reserva,
          LEFT JOIN complejos_deportivos campo_complejo_f ON campo_complejo_f.id_complejo = campo_f.id_complejo
         WHERE rb_f.id_reserva = r.id_reserva
           AND rb_f.estado = false
+          AND rb_f.fecha_actividad BETWEEN CAST($P{fechaIni} AS DATE) AND CAST($P{fechaFin} AS DATE)
           AND COALESCE(cd_f.nombre, campo_complejo_f.nombre, '') LIKE $P{complejo}
    ))
  ORDER BY r.fecha_reserva, r.numero_reserva
@@ -100,12 +118,12 @@ SELECT r.numero_reserva,
             </image>
             <staticText><reportElement x="158" y="4" width="642" height="24"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="15" isBold="true"/></textElement><text><![CDATA[GOBIERNO AUTÓNOMO MUNICIPAL DE QUILLACOLLO]]></text></staticText>
             <staticText><reportElement x="158" y="29" width="642" height="20"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="12" isBold="true"/></textElement><text><![CDATA[Sistema de Gestión de Reservas de Campos Deportivos]]></text></staticText>
-            <staticText><reportElement x="158" y="51" width="642" height="27"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="18" isBold="true"/></textElement><text><![CDATA[LIQUIDACIONES BORDEROUX]]></text></staticText>
+            <textField><reportElement x="158" y="51" width="642" height="27"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="18" isBold="true"/></textElement><textFieldExpression><![CDATA["puntual_resagada".equals($P{tipoReserva}) ? "RESERVAS PUNTUALES REZAGADAS" : "LIQUIDACIONES BORDEROUX"]]></textFieldExpression></textField>
         </band>
     </title>
     <pageHeader>
         <band height="24" splitType="Stretch">
-            <staticText><reportElement x="0" y="3" width="112" height="16"/><textElement verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[Fecha de registro:]]></text></staticText>
+            <staticText><reportElement x="0" y="3" width="112" height="16"/><textElement verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[Fecha de actividad:]]></text></staticText>
             <textField pattern="dd/MM/yyyy"><reportElement x="112" y="3" width="80" height="16"/><textElement verticalAlignment="Middle"><font size="9"/></textElement><textFieldExpression><![CDATA[$P{fechaIni}]]></textFieldExpression></textField>
             <staticText><reportElement x="194" y="3" width="18" height="16"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="9"/></textElement><text><![CDATA[a]]></text></staticText>
             <textField pattern="dd/MM/yyyy"><reportElement x="212" y="3" width="80" height="16"/><textElement verticalAlignment="Middle"><font size="9"/></textElement><textFieldExpression><![CDATA[$P{fechaFin}]]></textFieldExpression></textField>
@@ -116,7 +134,7 @@ SELECT r.numero_reserva,
     <columnHeader>
         <band height="38">
             <rectangle><reportElement x="0" y="1" width="802" height="34" backcolor="#E9ECEF" mode="Opaque"/><graphicElement><pen lineWidth="0.8" lineColor="#555555"/></graphicElement></rectangle>
-            <staticText><reportElement x="3" y="4" width="68" height="28"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[FECHA]]></text></staticText>
+            <staticText><reportElement x="3" y="4" width="68" height="28"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[REGISTRO]]></text></staticText>
             <staticText><reportElement x="72" y="4" width="82" height="28"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[RESERVA / TASA]]></text></staticText>
             <staticText><reportElement x="155" y="4" width="126" height="28"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[CONTRIBUYENTE / CI]]></text></staticText>
             <staticText><reportElement x="282" y="4" width="105" height="28"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[ORGANIZACIÓN]]></text></staticText>

@@ -16,6 +16,7 @@
 	<parameter name="fechafin" class="java.sql.Date"/>
 	<parameter name="tipocobro" class="java.lang.String"/>
 	<parameter name="estado" class="java.lang.String"/>
+	<parameter name="estadoPago" class="java.lang.String"/>
 	<parameter name="logo64" class="java.lang.String" isForPrompting="false">
 		<defaultValueExpression><![CDATA["iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="]]></defaultValueExpression>
 	</parameter>
@@ -64,7 +65,13 @@ WHERE
 	 AND RE.estado = false
 	 AND TA.tipo_cobro LIKE $P{tipocobro} 
 	 AND RE.estado_reserva LIKE $P{estado}
-	 AND COM.nombre LIKE  $P{cancha} ]]>
+	 and  COM.nombre like  $P{cancha}
+        and ($P{estadoPago} = '%' OR EXISTS (
+            SELECT 1 FROM pagos PA
+            WHERE PA.id_reserva = RE.id_reserva
+              AND PA.estado = false
+              AND UPPER(PA.estado_pago) LIKE UPPER($P{estadoPago})
+	 ))]]>
 	</queryString>
 	<field name="fecha_uso" class="java.sql.Date"/>
 	<field name="hora_inicio" class="java.sql.Time"/>

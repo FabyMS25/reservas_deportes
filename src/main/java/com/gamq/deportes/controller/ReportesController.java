@@ -54,6 +54,21 @@ public class ReportesController {
     @Autowired
     private ReservaRepository reservaRepository;
 
+    private String normalizeIncomeType(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return "TODO";
+        }
+        return switch (value.trim().toLowerCase(Locale.ROOT)) {
+            case "todo" -> "TODO";
+            case "puntuales" -> "puntuales";
+            case "recurrentes" -> "recurrentes";
+            case "mensualidades" -> "mensualidades";
+            case "servicios" -> "servicios";
+            case "borderoux" -> "borderoux";
+            default -> throw new IllegalArgumentException("Tipo de ingreso no válido");
+        };
+    }
+
     @Operation(summary = "Ticket público de reserva")
     @GetMapping("/public/ticket/{publicId}")
     @ResponseBody
@@ -296,6 +311,7 @@ public class ReportesController {
             @RequestParam(name = "tipocobro",required = false) String tipocobro,
             @RequestParam(name = "estado",required = false) String estado,
             @RequestParam(name = "cancha",required = false) String cancha,
+            @RequestParam(name = "estadoPago", required = false) String estadoPago,
             @RequestHeader Map<String, String> headers,
             HttpServletResponse response
     ) {
@@ -304,6 +320,7 @@ public class ReportesController {
             tipocobro = normalizeFilter(tipocobro);
             estado = normalizeFilter(estado);
             cancha = normalizeFilter(cancha);
+            estadoPago = normalizeFilter(estadoPago);
 
             HashMap<String, Object> parametros = new HashMap<String,Object>();
             parametros.put("fechaini",fecha_ini);
@@ -311,6 +328,7 @@ public class ReportesController {
             parametros.put("tipocobro",tipocobro);
             parametros.put("estado",estado);
             parametros.put("cancha",cancha);
+            parametros.put("estadoPago", estadoPago);
             //parametros.put("logo64","iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk");
 
             parametros.put(JRParameter.REPORT_LOCALE, new Locale("es", "ES"));
@@ -344,6 +362,7 @@ public class ReportesController {
             @RequestParam(name = "tipocobro",required = false) String tipocobro,
             @RequestParam(name = "estado",required = false) String estado,
             @RequestParam(name = "cancha",required = false) String cancha,
+            @RequestParam(name = "estadoPago", required = false) String estadoPago,
             @RequestHeader Map<String, String> headers,
             HttpServletResponse response
     ) {
@@ -353,6 +372,7 @@ public class ReportesController {
             tipocobro = normalizeFilter(tipocobro);
             estado = normalizeFilter(estado);
             cancha = normalizeFilter(cancha);
+            estadoPago = normalizeFilter(estadoPago);
 
             HashMap<String, Object> parametros = new HashMap<String,Object>();
             parametros.put("fechaini",fecha_ini);
@@ -360,6 +380,7 @@ public class ReportesController {
             parametros.put("tipocobro",tipocobro);
             parametros.put("estado",estado);
             parametros.put("cancha",cancha);
+            parametros.put("estadoPago", estadoPago);
             parametros.put(JRParameter.REPORT_LOCALE, new Locale("es", "ES"));
             try {
                 generadorReporte.generarSqlReportePdf(
@@ -745,6 +766,8 @@ public class ReportesController {
     public void reporteListaPagos (
             @RequestParam(name = "fecha_ini",required = false) @DateTimeFormat(pattern="dd/MM/yyyy") Date fecha_ini,
             @RequestParam(name = "fecha_fin",required = false) @DateTimeFormat(pattern="dd/MM/yyyy") Date fecha_fin,
+            @RequestParam(name = "tipoIngreso", required = false) String tipoIngreso,
+            @RequestParam(name = "estadoPago", required = false) String estadoPago,
             @RequestHeader Map<String, String> headers,
             HttpServletResponse response
     ) {
@@ -754,6 +777,8 @@ public class ReportesController {
             HashMap<String, Object> parametros = new HashMap<String,Object>();
             parametros.put("fecha_ini",fecha_ini);
             parametros.put("fecha_fin",fecha_fin);
+            parametros.put("tipoIngreso", normalizeIncomeType(tipoIngreso));
+            parametros.put("estadoPago", normalizeFilter(estadoPago == null ? "PAGADO" : estadoPago));
 
             //parametros.put("logo64","iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk");
 
@@ -792,6 +817,7 @@ public class ReportesController {
             @RequestParam(name = "estado", required = false) String estado,
             @RequestParam(name = "escuela", required = false) String escuela,
             @RequestParam(name = "contribuyente", required = false) String contribuyente,
+            @RequestParam(name = "estadoPago", required = false) String estadoPago,
 
             @RequestHeader Map<String, String> headers,
             HttpServletResponse response
@@ -800,14 +826,16 @@ public class ReportesController {
             estado = normalizeFilter(estado);
             escuela = normalizeFilter(escuela);
             contribuyente = normalizeFilter(contribuyente);
+            estadoPago = normalizeFilter(estadoPago);
 
             HashMap<String, Object> parametros = new HashMap<>();
 
             parametros.put("fecha_ini", fecha_ini);
             parametros.put("fecha_fin", fecha_fin);
-            parametros.put("estado", estado);
+            parametros.put("estadoReserva", estado);
             parametros.put("escuela", escuela);
             parametros.put("contribuyente", contribuyente);
+            parametros.put("estadoPago", estadoPago);
 
             parametros.put(
                     JRParameter.REPORT_LOCALE,
@@ -857,17 +885,20 @@ public void reporteListaMensuales (
         @RequestParam(name = "fechafin",required = false) @DateTimeFormat(pattern="dd/MM/yyyy") Date fecha_fin,
         @RequestParam(name = "estado",required = false) String estado,
         @RequestParam(name = "escuelita",required = false) String escuelita,
+        @RequestParam(name = "estadoPago", required = false) String estadoPago,
         @RequestHeader Map<String, String> headers,
         HttpServletResponse response
 ) {
     try {
         estado = normalizeFilter(estado);
         escuelita = normalizeFilter(escuelita);
+        estadoPago = normalizeFilter(estadoPago);
         HashMap<String, Object> parametros = new HashMap<String,Object>();
         parametros.put("fechaini",fecha_ini);
         parametros.put("fechafin",fecha_fin);
         parametros.put("estado",estado);
         parametros.put("escuelita",escuelita);
+        parametros.put("estadoPago", estadoPago);
         parametros.put(JRParameter.REPORT_LOCALE, new Locale("es", "ES"));
         try {
             generadorReporte.generarSqlReportePdf(
@@ -900,6 +931,7 @@ public void reporteListaBorderoux (
         @RequestParam(name = "estado", required = false) String estado,
         @RequestParam(name = "complejo", required = false) String complejo,
         @RequestParam(name = "organizacion", required = false) String organizacion,
+        @RequestParam(name = "estadoPago", required = false) String estadoPago,
         @RequestHeader Map<String, String> headers,
         HttpServletResponse response
 ) {
@@ -908,8 +940,10 @@ public void reporteListaBorderoux (
         parametros.put("fechaIni", fechaIni);
         parametros.put("fechaFin", fechaFin);
         parametros.put("estado", normalizeFilter(estado));
+        parametros.put("estadoPago", normalizeFilter(estadoPago));
         parametros.put("complejo", normalizeFilter(complejo));
         parametros.put("organizacion", normalizeFilter(organizacion));
+        parametros.put("tipoReserva", "borderoux");
         parametros.put(JRParameter.REPORT_LOCALE, new Locale("es", "BO"));
 
         generadorReporte.generarSqlReportePdf(
@@ -928,6 +962,118 @@ public void reporteListaBorderoux (
         sendErrorResponse(response, 500, "Error inesperado al generar listado Borderoux.");
     }
 }
+
+@Operation(summary = "Reporte de reservas puntuales rezagadas")
+@GetMapping("/lista-resagados")
+@ResponseBody
+@PreAuthorize("@permissions.has('/reports/list/resagados','GENERAR')")
+public void reporteListaResagados(
+        @RequestParam(name = "fechaIni", required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date fechaIni,
+        @RequestParam(name = "fechaFin", required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date fechaFin,
+        @RequestParam(name = "estado", required = false) String estado,
+        @RequestParam(name = "estadoPago", required = false) String estadoPago,
+        @RequestParam(name = "complejo", required = false) String complejo,
+        @RequestParam(name = "organizacion", required = false) String organizacion,
+        @RequestHeader Map<String, String> headers,
+        HttpServletResponse response
+) {
+    try {
+        HashMap<String, Object> parametros = new HashMap<>();
+        parametros.put("fechaIni", fechaIni);
+        parametros.put("fechaFin", fechaFin);
+        parametros.put("estado", normalizeFilter(estado));
+        parametros.put("estadoPago", normalizeFilter(estadoPago));
+        parametros.put("complejo", normalizeFilter(complejo));
+        parametros.put("organizacion", normalizeFilter(organizacion));
+        parametros.put("tipoReserva", "puntual_resagada");
+        parametros.put(JRParameter.REPORT_LOCALE, new Locale("es", "BO"));
+
+        generadorReporte.generarSqlReportePdf(
+                "ListadoPuntualesRezagadas",
+                "classpath:reportes/ListadoBorderoux.jrxml",
+                parametros,
+                response
+        );
+        registrarReporteGenerado(headers, "REPORTE_LISTA_RESAGADOS", "reporte", null,
+                "Generó listado de reservas puntuales rezagadas", buildReportFilters(parametros));
+    } catch (SQLException ex) {
+        applicationLog.error("Error SQL al generar listado de reservas rezagadas", ex);
+        sendErrorResponse(response, 500, "Error SQL al generar listado de reservas rezagadas.");
+    } catch (Exception e) {
+        applicationLog.error("Error al generar listado de reservas rezagadas", e);
+        sendErrorResponse(response, 500, "Error inesperado al generar listado de reservas rezagadas.");
+    }
+}
+
+@Operation(summary = "Reporte de liquidaciones de servicios")
+@GetMapping("/lista-services")
+@ResponseBody
+@PreAuthorize("@permissions.has('/reports/list/services','GENERAR')")
+public void reporteListaServices(
+        @RequestParam(name = "fechaIni", required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date fechaIni,
+        @RequestParam(name = "fechaFin", required = false) @DateTimeFormat(pattern = "dd/MM/yyyy") Date fechaFin,
+        @RequestParam(name = "estado", required = false) String estado,
+        @RequestParam(name = "estadoPago", required = false) String estadoPago,
+        @RequestParam(name = "complejo", required = false) String complejo,
+        @RequestParam(name = "organizacion", required = false) String organizacion,
+        @RequestHeader Map<String, String> headers,
+        HttpServletResponse response
+) {
+    try {
+        HashMap<String, Object> parametros = new HashMap<>();
+        parametros.put("fechaIni", fechaIni);
+        parametros.put("fechaFin", fechaFin);
+        parametros.put("estado", normalizeFilter(estado));
+        parametros.put("estadoPago", normalizeFilter(estadoPago));
+        parametros.put("complejo", normalizeFilter(complejo));
+        parametros.put("organizacion", normalizeFilter(organizacion));
+        parametros.put(JRParameter.REPORT_LOCALE, new Locale("es", "BO"));
+        generadorReporte.generarSqlReportePdf(
+                "ListadoLiquidacionesServicios",
+                "classpath:reportes/ListadoServices.jrxml",
+                parametros,
+                response
+        );
+        registrarReporteGenerado(headers, "REPORTE_LISTA_SERVICES", "reporte", null,
+                "Generó listado de liquidaciones de servicios", buildReportFilters(parametros));
+    } catch (SQLException ex) {
+        applicationLog.error("Error SQL al generar liquidaciones de servicios", ex);
+        sendErrorResponse(response, 500, "Error SQL al generar liquidaciones de servicios.");
+    } catch (Exception e) {
+        applicationLog.error("Error al generar liquidaciones de servicios", e);
+        sendErrorResponse(response, 500, "Error inesperado al generar liquidaciones de servicios.");
+    }
+}
+
+@Operation(summary = "Resumen de complejos, campos y tarifas vigentes a una fecha")
+@GetMapping("/resume")
+@ResponseBody
+@PreAuthorize("@permissions.has('/reports/resume','GENERAR')")
+public void reporteResumenActivos(
+        @RequestParam(name = "fechaCorte") @DateTimeFormat(pattern = "dd/MM/yyyy") Date fechaCorte,
+        @RequestHeader Map<String, String> headers,
+        HttpServletResponse response
+) {
+    try {
+        HashMap<String, Object> parametros = new HashMap<>();
+        parametros.put("fechaCorte", fechaCorte);
+        parametros.put(JRParameter.REPORT_LOCALE, new Locale("es", "BO"));
+        generadorReporte.generarSqlReportePdf(
+                "ResumenActivosGestion",
+                "classpath:reportes/ResumenActivosGestion.jrxml",
+                parametros,
+                response
+        );
+        registrarReporteGenerado(headers, "REPORTE_RESUMEN_ACTIVOS", "reporte", null,
+                "Generó resumen de datos activos de gestión", buildReportFilters(parametros));
+    } catch (SQLException ex) {
+        applicationLog.error("Error SQL al generar resumen de datos activos", ex);
+        sendErrorResponse(response, 500, "Error SQL al generar resumen de datos activos.");
+    } catch (Exception e) {
+        applicationLog.error("Error al generar resumen de datos activos", e);
+        sendErrorResponse(response, 500, "Error inesperado al generar resumen de datos activos.");
+    }
+}
 ////////////////////listado por alumno//////////////////////////////////
 @Operation(summary = "Reporte Lista de pagos de Escuelas del GAMQ pór matrciula o alumno")
 
@@ -940,6 +1086,7 @@ public void reporteListaMensAlumno (
         @RequestParam(name = "estado",required = false) String estado,
         @RequestParam(name = "matricula",required = false) String matricula,
         @RequestParam(name = "alumno",required = false) String alumno,
+        @RequestParam(name = "estadoPago", required = false) String estadoPago,
         @RequestHeader Map<String, String> headers,
         HttpServletResponse response
 ) {
@@ -947,12 +1094,14 @@ public void reporteListaMensAlumno (
         estado = normalizeFilter(estado);
         matricula = normalizeFilter(matricula);
         alumno = normalizeFilter(alumno);
+        estadoPago = normalizeFilter(estadoPago);
         HashMap<String, Object> parametros = new HashMap<String,Object>();
-        parametros.put("fechaini",fecha_ini);
-        parametros.put("fechafin",fecha_fin);
+        parametros.put("fecha_ini",fecha_ini);
+        parametros.put("fecha_fin",fecha_fin);
         parametros.put("estado",estado);
         parametros.put("matricula",matricula);
         parametros.put("alumno",alumno);
+        parametros.put("estadoPago", estadoPago);
         parametros.put(JRParameter.REPORT_LOCALE, new Locale("es", "ES"));
         try {
             generadorReporte.generarSqlReportePdf(

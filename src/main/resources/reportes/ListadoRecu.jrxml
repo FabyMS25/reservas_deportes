@@ -16,6 +16,7 @@
 	<parameter name="fechafin" class="java.sql.Date"/>
 	<parameter name="tipocobro" class="java.lang.String"/>
 	<parameter name="estado" class="java.lang.String"/>
+	<parameter name="estadoPago" class="java.lang.String"/>
 	<parameter name="logo64" class="java.lang.String">
 		<defaultValueExpression><![CDATA["iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="]]></defaultValueExpression>
 	</parameter>
@@ -32,11 +33,18 @@
 		join reservas_recurrentes as RP on rp.id_reserva = re.id_reserva 
 		join tablero as tab on tab.id_tablero = rp.id_tablero
 		join tarifas as TA on Ta.id_tarifa= re.id_tarifa
-		where fecha_reserva between $P{fechaini} and $P{fechafin}
+		where RP.fecha_inicio <= $P{fechafin}
+		and COALESCE(RP.fecha_fin, RP.fecha_inicio) >= $P{fechaini}
 		and RE.estado = false
 		and TA.tipo_cobro LIKE $P{tipocobro} 
 		and estado_reserva like $P{estado}
-		and  COM.nombre like  $P{cancha}]]>
+		and  COM.nombre like  $P{cancha}
+		and ($P{estadoPago} = '%' OR EXISTS (
+			SELECT 1 FROM pagos PA
+			WHERE PA.id_reserva = RE.id_reserva
+			  AND PA.estado = false
+			  AND UPPER(PA.estado_pago) LIKE UPPER($P{estadoPago})
+		))]]>
 	</queryString>
 	<field name="fecha_reserva" class="java.sql.Date"/>
 	<field name="fecha_creacion" class="java.sql.Date"/>

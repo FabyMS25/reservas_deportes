@@ -24,7 +24,8 @@ LGU3MTQ2ZTJkLWJhOTgtNDAyNC04OWEyLTliMzM0ODQzOTY1Mzs=]]>
 	<property name="com.jaspersoft.studio.data.sql.SQLQueryDesigner.sash.w2" value="659"/>
 	<parameter name="fecha_ini" class="java.sql.Date"/>
 	<parameter name="fecha_fin" class="java.sql.Date"/>
-	<parameter name="estado" class="java.lang.String"/>
+	<parameter name="estadoReserva" class="java.lang.String"/>
+	<parameter name="estadoPago" class="java.lang.String"/>
 	<parameter name="logo64" class="java.lang.String" isForPrompting="false">
 		<defaultValueExpression><![CDATA["iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="]]></defaultValueExpression>
 	</parameter>
@@ -80,9 +81,16 @@ JOIN organizaciones AS ORG
 
 WHERE RE.tipo_reserva = 'periodo'
   AND RE.estado = false
-  AND RE.fecha_reserva BETWEEN $P{fecha_ini} AND $P{fecha_fin}
+  AND EXISTS (
+      SELECT 1
+      FROM reservas_periodo RP
+      WHERE RP.id_reserva = RE.id_reserva
+        AND make_date(RP.año, RP.mes, 1) <= $P{fecha_fin}
+        AND (make_date(RP.año, RP.mes, 1) + INTERVAL '1 month - 1 day')::date >= $P{fecha_ini}
+  )
   AND ORG.nombre LIKE $P{escuela}
-  AND P.estado_pago LIKE $P{estado}
+  AND RE.estado_reserva LIKE $P{estadoReserva}
+  AND UPPER(P.estado_pago) LIKE UPPER($P{estadoPago})
   AND CONCAT_WS(
         ' ',
         CON.nombre,

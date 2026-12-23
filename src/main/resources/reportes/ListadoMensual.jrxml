@@ -12,6 +12,7 @@
 	<parameter name="fechaini" class="java.util.Date"/>
 	<parameter name="fechafin" class="java.util.Date"/>
 	<parameter name="estado" class="java.lang.String"/>
+	<parameter name="estadoPago" class="java.lang.String"/>
 	<parameter name="escuelita" class="java.lang.String"/>
 	<parameter name="logo64" class="java.lang.String" isForPrompting="false">
 		<defaultValueExpression><![CDATA["iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="]]></defaultValueExpression>
@@ -67,11 +68,18 @@ WITH detalle AS (
     JOIN organizaciones ORG
         ON ORG.id_organizacion = RE.id_organizacion
 
-    WHERE RE.fecha_reserva::date BETWEEN $P{fechaini} AND $P{fechafin}
+    WHERE make_date(RP.año, RP.mes, 1) <= $P{fechafin}
+      AND (make_date(RP.año, RP.mes, 1) + INTERVAL '1 month - 1 day')::date >= $P{fechaini}
       AND RE.estado = false
       AND RE.tipo_reserva = 'periodo'
       AND ORG.nombre LIKE $P{escuelita}
       AND RE.estado_reserva LIKE $P{estado}
+      AND ($P{estadoPago} = '%' OR EXISTS (
+          SELECT 1 FROM pagos PA
+          WHERE PA.id_reserva = RE.id_reserva
+            AND PA.estado = false
+            AND UPPER(PA.estado_pago) LIKE UPPER($P{estadoPago})
+      ))
 )
 SELECT
     reserva_uuid,

@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports"
+              xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+              xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd"
+              name="ResumenActivosGestion" pageWidth="842" pageHeight="595" orientation="Landscape"
+              columnWidth="802" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20">
+    <parameter name="fechaCorte" class="java.util.Date"/>
+    <parameter name="logo64" class="java.lang.String" isForPrompting="false">
+        <defaultValueExpression><![CDATA["iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="]]></defaultValueExpression>
+    </parameter>
+    <queryString language="SQL"><![CDATA[
+SELECT cd.nombre AS complejo,
+       cd.distrito,
+       cd.ubicacion,
+       cd.tipo_estructura,
+       cd.estado_actual AS estado_complejo,
+       ca.codigo AS codigo_campo,
+       ca.nombre AS campo,
+       ca.categoria,
+       COALESCE(s.descripcion, '') AS superficie,
+       COALESCE(ca.dimensiones, '') AS dimensiones,
+       COALESCE(ca.capacidad_personas, 0) AS capacidad_personas,
+       COALESCE(ca.tiene_iluminacion, false) AS iluminacion,
+       COALESCE(ca.acceso_libre, false) AS acceso_libre,
+       COALESCE(ca.requiere_aprobacion, false) AS requiere_aprobacion,
+       COALESCE((
+           SELECT STRING_AGG(
+               hf.dia || ': ' ||
+               CASE WHEN hf.abierto
+                    THEN COALESCE(TO_CHAR(hf.hora_apertura, 'HH24:MI'), '--:--') || '-' ||
+                         COALESCE(TO_CHAR(hf.hora_cierre, 'HH24:MI'), '--:--')
+                    ELSE 'Cerrado'
+               END,
+               '; ' ORDER BY hf.dia
+           )
+             FROM horarios_fijos hf
+            WHERE hf.id_campo = ca.id_campo
+              AND hf.estado = false
+       ), 'Sin horario fijo') AS horarios,
+       t.descripcion AS tarifa_descripcion,
+       t.tipo_cobro,
+       t.frecuencia,
+       t.sesiones_incluidas,
+       t.precio_base,
+       t.fecha_inicio AS tarifa_desde,
+       t.fecha_fin AS tarifa_hasta,
+       t.desde AS hora_desde,
+       t.hasta AS hora_hasta,
+       cr.codigo AS codigo_ruat,
+       cr.nombre AS clasificador_ruat
+  FROM complejos_deportivos cd
+  LEFT JOIN campos_deportivos ca
+    ON ca.id_complejo = cd.id_complejo
+   AND ca.estado = false
+   AND UPPER(COALESCE(ca.estado_actual, '')) = 'ACTIVO'
+  LEFT JOIN superficies s
+    ON s.id_superficie = ca.id_superficie
+   AND s.estado = false
+  LEFT JOIN tarifas t
+    ON t.id_campo = ca.id_campo
+   AND t.estado = false
+   AND COALESCE(t.activo, false) = true
+   AND t.fecha_inicio <= CAST($P{fechaCorte} AS DATE)
+   AND (t.fecha_fin IS NULL OR t.fecha_fin >= CAST($P{fechaCorte} AS DATE))
+  LEFT JOIN clasificadores_ruat cr
+    ON cr.id_clasificador_ruat = t.id_clasificador_ruat
+   AND cr.estado = false
+  WHERE cd.estado = false
+    AND UPPER(COALESCE(cd.estado_actual, '')) = 'ACTIVO'
+  ORDER BY cd.nombre, ca.nombre, t.descripcion
+    ]]></queryString>
+    <field name="complejo" class="java.lang.String"/>
+    <field name="distrito" class="java.lang.String"/>
+    <field name="ubicacion" class="java.lang.String"/>
+    <field name="tipo_estructura" class="java.lang.String"/>
+    <field name="estado_complejo" class="java.lang.String"/>
+    <field name="codigo_campo" class="java.lang.String"/>
+    <field name="campo" class="java.lang.String"/>
+    <field name="categoria" class="java.lang.String"/>
+    <field name="superficie" class="java.lang.String"/>
+    <field name="dimensiones" class="java.lang.String"/>
+    <field name="capacidad_personas" class="java.lang.Integer"/>
+    <field name="iluminacion" class="java.lang.Boolean"/>
+    <field name="acceso_libre" class="java.lang.Boolean"/>
+    <field name="requiere_aprobacion" class="java.lang.Boolean"/>
+    <field name="horarios" class="java.lang.String"/>
+    <field name="tarifa_descripcion" class="java.lang.String"/>
+    <field name="tipo_cobro" class="java.lang.String"/>
+    <field name="frecuencia" class="java.lang.String"/>
+    <field name="sesiones_incluidas" class="java.math.BigDecimal"/>
+    <field name="precio_base" class="java.math.BigDecimal"/>
+    <field name="tarifa_desde" class="java.sql.Date"/>
+    <field name="tarifa_hasta" class="java.sql.Date"/>
+    <field name="hora_desde" class="java.sql.Time"/>
+    <field name="hora_hasta" class="java.sql.Time"/>
+    <field name="codigo_ruat" class="java.lang.String"/>
+    <field name="clasificador_ruat" class="java.lang.String"/>
+    <title>
+        <band height="64">
+            <staticText><reportElement x="0" y="2" width="802" height="28"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="17" isBold="true"/></textElement><text><![CDATA[RESUMEN DE DATOS ACTIVOS PARA LA GESTIÓN]]></text></staticText>
+            <staticText><reportElement x="0" y="36" width="88" height="18"/><textElement verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[Vigente al:]]></text></staticText>
+            <textField pattern="dd/MM/yyyy"><reportElement x="88" y="36" width="100" height="18"/><textElement verticalAlignment="Middle"><font size="9"/></textElement><textFieldExpression><![CDATA[$P{fechaCorte}]]></textFieldExpression></textField>
+            <staticText><reportElement x="580" y="36" width="222" height="18"/><textElement textAlignment="Right" verticalAlignment="Middle"><font size="8"/></textElement><text><![CDATA[Se muestran solo complejos/campos activos y tarifas vigentes.]]></text></staticText>
+        </band>
+    </title>
+    <columnHeader>
+        <band height="34">
+            <rectangle><reportElement x="0" y="0" width="802" height="33" backcolor="#E9ECEF" mode="Opaque"/><graphicElement><pen lineColor="#555555"/></graphicElement></rectangle>
+            <staticText><reportElement x="2" y="2" width="84" height="29"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="7" isBold="true"/></textElement><text><![CDATA[COMPLEJO / DISTRITO]]></text></staticText>
+            <staticText><reportElement x="87" y="2" width="90" height="29"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="7" isBold="true"/></textElement><text><![CDATA[CAMPO / CÓDIGO]]></text></staticText>
+            <staticText><reportElement x="178" y="2" width="62" height="29"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="7" isBold="true"/></textElement><text><![CDATA[SUPERFICIE / CATEGORÍA]]></text></staticText>
+            <staticText><reportElement x="241" y="2" width="74" height="29"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="7" isBold="true"/></textElement><text><![CDATA[DETALLES CAMPO]]></text></staticText>
+            <staticText><reportElement x="316" y="2" width="110" height="29"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="7" isBold="true"/></textElement><text><![CDATA[UBICACIÓN / HORARIOS]]></text></staticText>
+            <staticText><reportElement x="427" y="2" width="105" height="29"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="7" isBold="true"/></textElement><text><![CDATA[TARIFA / TIPO COBRO]]></text></staticText>
+            <staticText><reportElement x="533" y="2" width="70" height="29"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="7" isBold="true"/></textElement><text><![CDATA[PRECIO BASE]]></text></staticText>
+            <staticText><reportElement x="604" y="2" width="88" height="29"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="7" isBold="true"/></textElement><text><![CDATA[VIGENCIA / HORARIO]]></text></staticText>
+            <staticText><reportElement x="693" y="2" width="106" height="29"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="7" isBold="true"/></textElement><text><![CDATA[CLASIFICADOR RUAT]]></text></staticText>
+        </band>
+    </columnHeader>
+    <detail>
+        <band height="48" splitType="Stretch">
+            <textField textAdjust="StretchHeight"><reportElement x="2" y="2" width="84" height="43"/><textElement verticalAlignment="Middle"><font size="7"/></textElement><textFieldExpression><![CDATA[$F{complejo} + "\n" + $F{distrito} + " / " + $F{tipo_estructura}]]></textFieldExpression></textField>
+            <textField textAdjust="StretchHeight"><reportElement x="87" y="2" width="90" height="43"/><textElement verticalAlignment="Middle"><font size="7"/></textElement><textFieldExpression><![CDATA[$F{campo} == null ? "Sin campo activo" : ($F{codigo_campo} == null ? "" : $F{codigo_campo} + " / ") + $F{campo}]]></textFieldExpression></textField>
+            <textField textAdjust="StretchHeight"><reportElement x="178" y="2" width="62" height="43"/><textElement verticalAlignment="Middle"><font size="7"/></textElement><textFieldExpression><![CDATA[$F{superficie} + "\n" + ($F{categoria} == null ? "" : $F{categoria})]]></textFieldExpression></textField>
+            <textField textAdjust="StretchHeight"><reportElement x="241" y="2" width="74" height="43"/><textElement verticalAlignment="Middle"><font size="7"/></textElement><textFieldExpression><![CDATA[$F{dimensiones} + "\n" + $F{capacidad_personas} + " pers. / Luz: " + $F{iluminacion} + "\nLibre: " + $F{acceso_libre} + " / Aprueba: " + $F{requiere_aprobacion}]]></textFieldExpression></textField>
+            <textField textAdjust="StretchHeight"><reportElement x="316" y="2" width="110" height="43"/><textElement verticalAlignment="Middle"><font size="7"/></textElement><textFieldExpression><![CDATA[$F{ubicacion} + "\n" + $F{horarios}]]></textFieldExpression></textField>
+            <textField textAdjust="StretchHeight"><reportElement x="427" y="2" width="105" height="43"/><textElement verticalAlignment="Middle"><font size="7"/></textElement><textFieldExpression><![CDATA[($F{tarifa_descripcion} == null ? "Sin tarifa vigente" : $F{tarifa_descripcion}) + "\n" + ($F{tipo_cobro} == null ? "" : $F{tipo_cobro}) + ($F{frecuencia} == null ? "" : " / " + $F{frecuencia}) + ($F{sesiones_incluidas} == null ? "" : " / " + $F{sesiones_incluidas} + " sesiones")]]></textFieldExpression></textField>
+            <textField pattern="#,##0.00"><reportElement x="533" y="2" width="70" height="43"/><textElement textAlignment="Right" verticalAlignment="Middle"><font size="7"/></textElement><textFieldExpression><![CDATA[$F{precio_base}]]></textFieldExpression></textField>
+            <textField textAdjust="StretchHeight"><reportElement x="604" y="2" width="88" height="43"/><textElement verticalAlignment="Middle"><font size="7"/></textElement><textFieldExpression><![CDATA[($F{tarifa_desde} == null ? "" : new java.text.SimpleDateFormat("dd/MM/yy").format($F{tarifa_desde})) + " - " + ($F{tarifa_hasta} == null ? "abierta" : new java.text.SimpleDateFormat("dd/MM/yy").format($F{tarifa_hasta})) + "\n" + ($F{hora_desde} == null ? "" : new java.text.SimpleDateFormat("HH:mm").format($F{hora_desde})) + " - " + ($F{hora_hasta} == null ? "" : new java.text.SimpleDateFormat("HH:mm").format($F{hora_hasta}))]]></textFieldExpression></textField>
+            <textField textAdjust="StretchHeight"><reportElement x="693" y="2" width="106" height="43"/><textElement verticalAlignment="Middle"><font size="7"/></textElement><textFieldExpression><![CDATA[($F{codigo_ruat} == null ? "" : $F{codigo_ruat} + " / ") + ($F{clasificador_ruat} == null ? "Sin clasificador" : $F{clasificador_ruat})]]></textFieldExpression></textField>
+            <line><reportElement x="0" y="47" width="802" height="1" forecolor="#AAAAAA"/></line>
+        </band>
+    </detail>
+    <pageFooter>
+        <band height="18">
+            <textField><reportElement x="690" y="2" width="112" height="14"/><textElement textAlignment="Right"><font size="8"/></textElement><textFieldExpression><![CDATA["Página " + $V{PAGE_NUMBER}]]></textFieldExpression></textField>
+        </band>
+    </pageFooter>
+</jasperReport>

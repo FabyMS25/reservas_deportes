@@ -5,6 +5,8 @@
 	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="reservas"/>
 	<parameter name="fecha_ini" class="java.sql.Date"/>
 	<parameter name="fecha_fin" class="java.sql.Date"/>
+	<parameter name="tipoIngreso" class="java.lang.String"/>
+	<parameter name="estadoPago" class="java.lang.String"/>
 	<parameter name="logo64" class="java.lang.String">
 		<defaultValueExpression><![CDATA["iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="]]></defaultValueExpression>
 	</parameter>
@@ -12,8 +14,10 @@
 		<![CDATA[SELECT PA.uuid,
        PA.folio,
        PA.entidad_financiera,
+       RE.tipo_reserva,
        PA.fecha_pago,
        PA.forma_pago,
+       PA.estado_pago,
        PA.monto_pagado,
        PA.numero_tasa AS tasa,
        COM.nombre AS tt,
@@ -33,6 +37,15 @@ JOIN superficies AS SU
 WHERE PA.fecha_pago BETWEEN $P{fecha_ini} AND $P{fecha_fin}
   AND PA.estado = false
   AND RE.estado = false
+  AND UPPER(PA.estado_pago) LIKE UPPER($P{estadoPago})
+  AND (
+      $P{tipoIngreso} = 'TODO'
+      OR ($P{tipoIngreso} = 'puntuales' AND RE.tipo_reserva IN ('puntual', 'puntual_resagada'))
+      OR ($P{tipoIngreso} = 'recurrentes' AND RE.tipo_reserva = 'recurrente')
+      OR ($P{tipoIngreso} = 'mensualidades' AND RE.tipo_reserva = 'periodo')
+      OR ($P{tipoIngreso} = 'servicios' AND RE.tipo_reserva = 'services')
+      OR ($P{tipoIngreso} = 'borderoux' AND RE.tipo_reserva = 'borderoux')
+  )
 ORDER BY PA.fecha_pago ASC]]>
 	</queryString>
 	<field name="uuid" class="java.lang.String"/>
@@ -45,6 +58,8 @@ ORDER BY PA.fecha_pago ASC]]>
 	<field name="descripcion" class="java.lang.String"/>
 	<field name="forma_pago" class="java.lang.String"/>
 	<field name="entidad_financiera" class="java.lang.String"/>
+	<field name="tipo_reserva" class="java.lang.String"/>
+	<field name="estado_pago" class="java.lang.String"/>
 	<variable name="TOTAL_PAGADO" class="java.lang.Double" calculation="Sum">
 		<variableExpression><![CDATA[$F{monto_pagado}]]></variableExpression>
 	</variable>
@@ -67,13 +82,13 @@ ORDER BY PA.fecha_pago ASC]]>
 				</textElement>
 				<text><![CDATA[Gobierno Autonomo Municipal de Quillacollo]]></text>
 			</staticText>
-			<staticText>
+			<textField>
 				<reportElement x="150" y="54" width="389" height="30" uuid="287db096-a2e3-407d-a262-3e97d23b9a1c"/>
 				<textElement textAlignment="Center">
 					<font size="18" isBold="true"/>
 				</textElement>
-				<text><![CDATA[PAGOS REALIZADOS]]></text>
-			</staticText>
+				<textFieldExpression><![CDATA["INGRESOS - " + ("TODO".equals($P{tipoIngreso}) ? "TODOS LOS TIPOS" : "puntuales".equals($P{tipoIngreso}) ? "PUNTUALES + REZAGADAS" : "recurrentes".equals($P{tipoIngreso}) ? "RECURRENTES" : "mensualidades".equals($P{tipoIngreso}) ? "MENSUALIDADES ESCUELAS" : "servicios".equals($P{tipoIngreso}) ? "SERVICIOS" : "BORDEROUX")]]></textFieldExpression>
+			</textField>
 			<image scaleImage="FillFrame" onErrorType="Blank">
 				<reportElement x="2" y="10" width="150" height="50" uuid="090a3b6b-05d7-4bb8-971f-bd091839b008">
 					<property name="com.jaspersoft.studio.unit.width" value="px"/>
@@ -125,7 +140,7 @@ ORDER BY PA.fecha_pago ASC]]>
 				<textElement textAlignment="Center" verticalAlignment="Middle">
 					<font size="10" isBold="true"/>
 				</textElement>
-				<text><![CDATA[DESCRIPCION]]></text>
+				<text><![CDATA[DESCRIPCIÓN / TIPO / ESTADO]]></text>
 			</staticText>
 			<staticText>
 				<reportElement x="196" y="2" width="60" height="36" uuid="102af270-23c5-41f1-b072-0f337ac897a9">
@@ -244,7 +259,7 @@ PAGO]]></text>
 				<textElement verticalAlignment="Top">
 					<font size="8"/>
 				</textElement>
-				<textFieldExpression><![CDATA[$F{descripcion}]]></textFieldExpression>
+				<textFieldExpression><![CDATA[$F{descripcion} + "\n" + ("puntual".equals($F{tipo_reserva}) ? "Puntual" : "puntual_resagada".equals($F{tipo_reserva}) ? "Puntual rezagada" : "recurrente".equals($F{tipo_reserva}) ? "Recurrente" : "periodo".equals($F{tipo_reserva}) ? "Mensualidad escolar" : "services".equals($F{tipo_reserva}) ? "Servicio" : "Borderoux") + " / " + $F{estado_pago}]]></textFieldExpression>
 			</textField>
 			<textField pattern="dd/MM/yyyy">
 				<reportElement x="196" y="2" width="60" height="18" uuid="5e909ba5-f9e5-4752-b9ca-5cc3300fb23a"/>
