@@ -25,7 +25,6 @@ public class ReservaBorderouxMapper {
         dto.setFechaActividad(borderoux.getFechaActividad());
         dto.setPorcentajeAplicado(borderoux.getPorcentajeAplicado());
         dto.setSubtotal(borderoux.getSubtotal());
-        dto.setObservaciones(borderoux.getObservaciones());
 
         ComplejoDeportivo complejo = borderoux.getComplejoDeportivo();
         if (complejo == null && borderoux.getCampoDeportivo() != null) {
@@ -64,7 +63,6 @@ public class ReservaBorderouxMapper {
         borderoux.setFechaActividad(dto.getFechaActividad());
         borderoux.setPorcentajeAplicado(dto.getPorcentajeAplicado());
         borderoux.setSubtotal(dto.getSubtotal());
-        borderoux.setObservaciones(dto.getObservaciones());
         return borderoux;
     }
 }

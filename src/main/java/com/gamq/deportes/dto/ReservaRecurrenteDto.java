@@ -39,7 +39,6 @@ public class ReservaRecurrenteDto {
     private Boolean activo;
     private String categoria; //saved to identify later
     private String superficie; //saved to identify later
-    private String observaciones;
 
     public TableroDto tableroDto;
     private ReservaDto reservaDto;

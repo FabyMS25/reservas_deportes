@@ -17,7 +17,7 @@
                fecha_uso, hora_inicio, hora_fin, numero_tasa, monto_total, numero_reserva, codigo,
                COM.nombre as comp, ubicacion, telefono_principal as tel,
                TA.descripcion, TA.precio_base, RE.es_reserva_gratuita, RE.motivo_gratuidad,
-               RP.cantidad_personas as per, RP.observaciones,
+               RP.cantidad_personas as per, RE.observaciones,
                (CON.nombre || ' ' || CON.primer_apellido || ' ' || CON.segundo_apellido) AS contri,
                con.numero_documento as ci,
                CA.nombre as cancha

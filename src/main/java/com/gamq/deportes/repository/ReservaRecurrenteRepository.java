@@ -245,7 +245,7 @@ public interface ReservaRecurrenteRepository extends JpaRepository<ReservaRecurr
     List<ReservaRecurrente> findPorVencer(@Param("fechaLimite") LocalDate fechaLimite);
 
     // Find reservations with observations
-    @Query("SELECT rr FROM ReservaRecurrente rr WHERE rr.observaciones IS NOT NULL AND rr.observaciones != ''")
+    @Query("SELECT rr FROM ReservaRecurrente rr WHERE rr.reserva.observaciones IS NOT NULL AND rr.reserva.observaciones != ''")
     List<ReservaRecurrente> findWithObservaciones();
 
     // Find without tablero assigned

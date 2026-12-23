@@ -207,7 +207,7 @@ public interface ReservaPuntualRepository extends JpaRepository<ReservaPuntual, 
     List<Object[]> countByCampoDeportivoGroup();
 
     // Find reservations with observations
-    @Query("SELECT rp FROM ReservaPuntual rp WHERE rp.observaciones IS NOT NULL AND rp.observaciones != ''")
+    @Query("SELECT rp FROM ReservaPuntual rp WHERE rp.reserva.observaciones IS NOT NULL AND rp.reserva.observaciones != ''")
     List<ReservaPuntual> findWithObservaciones();
 
     // Find by real usage date (for tracking actual usage vs reservation)

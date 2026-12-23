@@ -45,7 +45,6 @@ public class ReservaRecurrenteMapper {
         dto.setActivo(reservaRecurrente.getActivo());
         dto.setCategoria(reservaRecurrente.getCategoria());
         dto.setSuperficie(reservaRecurrente.getSuperficie());
-        dto.setObservaciones(reservaRecurrente.getObservaciones());
 
         // Map tablero if available
         if (reservaRecurrente.getTablero() != null) {
@@ -110,7 +109,6 @@ public class ReservaRecurrenteMapper {
         entity.setActivo(reservaRecurrenteDto.getActivo());
         entity.setCategoria(reservaRecurrenteDto.getCategoria());
         entity.setSuperficie(reservaRecurrenteDto.getSuperficie());
-        entity.setObservaciones(reservaRecurrenteDto.getObservaciones());
 
         // Map tablero if available
         if (reservaRecurrenteDto.getTableroDto() != null) {
@@ -164,7 +162,6 @@ public class ReservaRecurrenteMapper {
         entity.setActivo(dto.getActivo());
         entity.setCategoria(dto.getCategoria());
         entity.setSuperficie(dto.getSuperficie());
-        entity.setObservaciones(dto.getObservaciones());
 
         return entity;
     }

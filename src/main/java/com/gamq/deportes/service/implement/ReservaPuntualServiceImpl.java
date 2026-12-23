@@ -1,5 +1,6 @@
 package com.gamq.deportes.service.implement;
 
+import com.gamq.deportes.audit.ReservaAuditoriaSnapshot;
 import com.gamq.deportes.dto.NotificacionDto;
 import com.gamq.deportes.dto.ReservaPuntualDto;
 import com.gamq.deportes.dto.ReservaPuntualFilter;
@@ -410,11 +411,16 @@ public class ReservaPuntualServiceImpl implements ReservaPuntualService {
 
         ReservaPuntual nuevaReservaPuntual = ReservaPuntualMapper.toEntity(reservaPuntualDto, true);
         nuevaReservaPuntual.setReserva(reserva);
-        if (nuevaReservaPuntual.getDuracionHoras() == null &&
-                nuevaReservaPuntual.getHoraInicio() != null &&
-                nuevaReservaPuntual.getHoraFin() != null) {
-            int duracion = nuevaReservaPuntual.getHoraFin().getHour() - nuevaReservaPuntual.getHoraInicio().getHour();
-            nuevaReservaPuntual.setDuracionHoras(Math.max(duracion, 1));
+        if (nuevaReservaPuntual.getDuracionHoras() == null
+                || nuevaReservaPuntual.getHoraInicio() == null
+                || nuevaReservaPuntual.getHoraFin() == null) {
+            throw new IllegalArgumentException("La duración y el horario deben ser enviados por el formulario");
+        }
+        long duracionMinutos = java.time.Duration.between(
+                nuevaReservaPuntual.getHoraInicio(), nuevaReservaPuntual.getHoraFin()).toMinutes();
+        if (duracionMinutos <= 0 || duracionMinutos % 60 != 0
+                || nuevaReservaPuntual.getDuracionHoras() != duracionMinutos / 60) {
+            throw new IllegalArgumentException("La duración enviada no coincide con el horario seleccionado");
         }
 
         ReservaPuntual reservaPuntualGuardada = reservaPuntualRepository.save(nuevaReservaPuntual);
@@ -447,6 +453,7 @@ public class ReservaPuntualServiceImpl implements ReservaPuntualService {
 
         if (reservaPuntualOptional.isPresent()) {
             ReservaPuntual reservaPuntualExistente = reservaPuntualOptional.get();
+            String snapshotAnterior = buildReservaPuntualSnapshot(reservaPuntualExistente);
             LocalDate fechaUsoAnterior = reservaPuntualExistente.getFechaUso();
             LocalTime horaInicioAnterior = reservaPuntualExistente.getHoraInicio();
             LocalTime horaFinAnterior = reservaPuntualExistente.getHoraFin();
@@ -471,7 +478,6 @@ public class ReservaPuntualServiceImpl implements ReservaPuntualService {
             reservaPuntualExistente.setFechaUso(fecha);
             reservaPuntualExistente.setHoraInicio(inicio);
             reservaPuntualExistente.setHoraFin(fin);
-            reservaPuntualExistente.setObservaciones(reservaPuntualDto.getObservaciones());
 
             ReservaPuntual reservaPuntualActualizada = reservaPuntualRepository.save(reservaPuntualExistente);
             boolean horarioCambiado = !Objects.equals(fechaUsoAnterior, reservaPuntualActualizada.getFechaUso())
@@ -484,7 +490,9 @@ public class ReservaPuntualServiceImpl implements ReservaPuntualService {
                     reservaPuntualActualizada.getReserva().getEstadoReserva(),
                     null,
                     "Detalle de reserva puntual actualizado",
-                    buildReservaPuntualSnapshot(reservaPuntualActualizada)
+                    ReservaAuditoriaSnapshot.change(
+                            snapshotAnterior,
+                            buildReservaPuntualSnapshot(reservaPuntualActualizada))
             );
             if (horarioCambiado) {
                 notificarCambioHorario(reservaPuntualActualizada, fechaUsoAnterior, horaInicioAnterior, horaFinAnterior);
@@ -500,6 +508,7 @@ public class ReservaPuntualServiceImpl implements ReservaPuntualService {
     public ReservaPuntualDto registrarUsoReal(String uuid, LocalDateTime fechaUsoReal) {
         ReservaPuntual reservaPuntual = reservaPuntualRepository.findByUuid(uuid)
                 .orElseThrow(() -> new NotFoundException(RESERVA_PUNTUAL, uuid));
+        String snapshotAnterior = buildReservaPuntualSnapshot(reservaPuntual);
 
         reservaPuntual.setFechaUsoReal(fechaUsoReal);
 
@@ -511,7 +520,9 @@ public class ReservaPuntualServiceImpl implements ReservaPuntualService {
                 reservaPuntualActualizada.getReserva().getEstadoReserva(),
                 null,
                 "Uso real registrado para reserva puntual",
-                "{\"fechaUsoReal\":\"" + safeValue(fechaUsoReal) + "\"}"
+                ReservaAuditoriaSnapshot.change(
+                        snapshotAnterior,
+                        buildReservaPuntualSnapshot(reservaPuntualActualizada))
         );
         return ReservaPuntualMapper.toDto(reservaPuntualActualizada, true);
     }
@@ -582,17 +593,19 @@ public class ReservaPuntualServiceImpl implements ReservaPuntualService {
     }
 
     private String buildReservaPuntualSnapshot(ReservaPuntual reservaPuntual) {
-        return "{\"uuid\":\"" + safeValue(reservaPuntual.getUuid())
-                + "\",\"fechaUso\":\"" + safeValue(reservaPuntual.getFechaUso())
-                + "\",\"horaInicio\":\"" + safeValue(reservaPuntual.getHoraInicio())
-                + "\",\"horaFin\":\"" + safeValue(reservaPuntual.getHoraFin())
-                + "\",\"duracionHoras\":\"" + safeValue(reservaPuntual.getDuracionHoras())
-                + "\",\"cantidadPersonas\":\"" + safeValue(reservaPuntual.getCantidadPersonas())
-                + "\",\"precioBaseAplicado\":\"" + safeValue(reservaPuntual.getPrecioBaseAplicado()) + "\"}";
+        return ReservaAuditoriaSnapshot.of(
+                "uuid", reservaPuntual.getUuid(),
+                "fechaUso", reservaPuntual.getFechaUso(),
+                "horaInicio", reservaPuntual.getHoraInicio(),
+                "horaFin", reservaPuntual.getHoraFin(),
+                "fechaUsoReal", reservaPuntual.getFechaUsoReal(),
+                "duracionHoras", reservaPuntual.getDuracionHoras(),
+                "cantidadPersonas", reservaPuntual.getCantidadPersonas(),
+                "precioBaseAplicado", reservaPuntual.getPrecioBaseAplicado());
     }
 
     private String safeValue(Object value) {
-        return value == null ? "" : String.valueOf(value).replace("\"", "\\\"");
+        return value == null ? "" : String.valueOf(value);
     }
 
     private void notificarCambioHorario(ReservaPuntual reservaPuntual,

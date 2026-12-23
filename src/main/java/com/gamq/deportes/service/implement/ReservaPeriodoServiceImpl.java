@@ -1,5 +1,6 @@
 package com.gamq.deportes.service.implement;
 
+import com.gamq.deportes.audit.ReservaAuditoriaSnapshot;
 import com.gamq.deportes.dto.ReservaPeriodoDto;
 import com.gamq.deportes.dto.ReservaPeriodoFilter;
 import com.gamq.deportes.dto.ReservaDto;
@@ -431,9 +432,21 @@ public class ReservaPeriodoServiceImpl implements ReservaPeriodoService {
 
             if (reservaPeriodoOptional.isPresent()) {
                 ReservaPeriodo reservaPeriodoExistente = reservaPeriodoOptional.get();
+                String snapshotAnterior = buildReservaPeriodoSnapshot(reservaPeriodoExistente);
                 if (reservaPeriodoExistente.getReserva().getNumeroTasa() != null
                         && !reservaPeriodoExistente.getReserva().getNumeroTasa().isBlank()) {
                     throw new IllegalStateException("No se pueden editar los detalles de una mensualidad con tasa registrada");
+                }
+                // The observation belongs to the matriz reserva, never to the
+                // period detail. Allow the period form to update that matrix
+                // value without creating a duplicate child field.
+                if (reservaPeriodoDto.getReservaDto() != null
+                        && reservaPeriodoDto.getReservaDto().getObservaciones() != null) {
+                    ValidacionObservacion.validar(reservaPeriodoDto.getReservaDto().getObservaciones());
+                    // Keep the exact text submitted by the form. Validation is
+                    // performed without rewriting the user's observation.
+                    reservaPeriodoExistente.getReserva().setObservaciones(
+                            reservaPeriodoDto.getReservaDto().getObservaciones());
                 }
                 ReservaPeriodoMapper.updateEntityFromDto(reservaPeriodoDto, reservaPeriodoExistente);
                 if (reservaPeriodoDto.getEstudianteEscuelaDto() != null) {
@@ -461,7 +474,9 @@ public class ReservaPeriodoServiceImpl implements ReservaPeriodoService {
                         reservaPeriodoActualizada.getReserva().getEstadoReserva(),
                         null,
                         "Detalle de reserva periodo actualizado",
-                        buildReservaPeriodoSnapshot(reservaPeriodoActualizada)
+                        ReservaAuditoriaSnapshot.change(
+                                snapshotAnterior,
+                                buildReservaPeriodoSnapshot(reservaPeriodoActualizada))
                 );
                 return ReservaPeriodoMapper.toDto(reservaPeriodoActualizada,false);
             } else {
@@ -511,15 +526,16 @@ public class ReservaPeriodoServiceImpl implements ReservaPeriodoService {
     }
 
     private String buildReservaPeriodoSnapshot(ReservaPeriodo reservaPeriodo) {
-        return "{\"uuid\":\"" + safeValue(reservaPeriodo.getUuid())
-                + "\",\"mes\":\"" + safeValue(reservaPeriodo.getMes())
-                + "\",\"anio\":\"" + safeValue(reservaPeriodo.getAño())
-                + "\",\"matricula\":\"" + safeValue(reservaPeriodo.getMatricula())
-                + "\",\"disciplina\":\"" + safeValue(reservaPeriodo.getDisciplina()) + "\"}";
-    }
-
-    private String safeValue(Object value) {
-        return value == null ? "" : String.valueOf(value).replace("\"", "\\\"");
+        EstudianteEscuela estudiante = reservaPeriodo.getEstudianteEscuela();
+        return ReservaAuditoriaSnapshot.of(
+                "uuid", reservaPeriodo.getUuid(),
+                "mes", reservaPeriodo.getMes(),
+                "anio", reservaPeriodo.getAño(),
+                "matricula", reservaPeriodo.getMatricula(),
+                "disciplina", reservaPeriodo.getDisciplina(),
+                "estudianteEscuelaUuid", estudiante == null ? null : estudiante.getUuid(),
+                "observacionesReserva", reservaPeriodo.getReserva() == null
+                        ? null : reservaPeriodo.getReserva().getObservaciones());
     }
 
     private EstudianteEscuela resolveEstudiante(ReservaPeriodoDto dto) {

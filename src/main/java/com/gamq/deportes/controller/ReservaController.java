@@ -223,7 +223,7 @@ public class ReservaController {
     @GetMapping("/numero-reserva/preview")
     @PreAuthorize("@permissions.anyReservationCreate()")
     public Response previsualizarNumeroReserva(
-            @Parameter(description = "Tipo de reserva: puntual, recurrente, periodo, borderoux", required = true)
+            @Parameter(description = "Tipo de reserva: puntual, puntual_resagada, recurrente, periodo, borderoux o services", required = true)
             @RequestParam String tipo) {
         try {
             String numeroReserva = reservationNumberService.previewNextReservationNumber(tipo);
@@ -239,7 +239,7 @@ public class ReservaController {
     @GetMapping("/numero-reserva/generar")
     @PreAuthorize("@permissions.anyReservation('CREAR')")
     public Response generarNumeroReserva(
-            @Parameter(description = "Tipo de reserva: puntual, recurrente, periodo, borderoux", required = true)
+            @Parameter(description = "Tipo de reserva: puntual, puntual_resagada, recurrente, periodo, borderoux o services", required = true)
             @RequestParam String tipo) {
         try {
             String numeroReserva = reservationNumberService.findNextAvailableReservationNumber(tipo);
@@ -267,7 +267,7 @@ public class ReservaController {
 
             // Check format
             if (!reservationNumberService.isReservationNumberValid(numeroReserva, tipoReserva)) {
-                return Response.badRequest().setPayload("Formato inválido. Debe ser: P-0010/25, R-0010/25, o E-0010/25 según el tipo de reserva");
+                return Response.badRequest().setPayload("Formato inválido. Debe ser: P-0010/25, R-0010/25, E-0010/25, B-0010/25 o S-0010/25 según el tipo de reserva");
             }
 
             // Check if available

@@ -107,7 +107,7 @@ public class ReportesController {
 
             String reportName;
             String reportPath;
-            if ("borderoux".equalsIgnoreCase(tipoReserva)) {
+            if ("borderoux".equalsIgnoreCase(tipoReserva) || "puntual_resagada".equalsIgnoreCase(tipoReserva)) {
                 reportName = "ticketborderoux";
                 reportPath = "classpath:reportes/ticketborderoux.jrxml";
             } else if ("periodo".equalsIgnoreCase(tipoReserva)) {
@@ -1043,6 +1043,27 @@ public void reporteListaMensAlumno (
         } catch (Exception exception) {
             applicationLog.error("Borderoux ticket report failed", exception);
             sendErrorResponse(response, 500, "Error inesperado al generar el ticket Borderoux.");
+        }
+    }
+
+    @Operation(summary = "Reporte de ticket de liquidación de servicios")
+    @RequestMapping(value="/ticket-services", method = RequestMethod.GET)
+    @ResponseBody
+    @PreAuthorize("@permissions.ticket('services',#p0)")
+    public void ticketServices(@RequestParam(name = "uuid", defaultValue = "0") String uuid,
+                               @RequestHeader Map<String, String> headers,
+                               HttpServletResponse response) {
+        try {
+            HashMap<String, Object> parametros = new HashMap<>();
+            parametros.put("logoPath", getClass().getResourceAsStream("/imagenes/gamq1.jpg"));
+            parametros.put("uuid", uuid);
+            parametros.put(JRParameter.REPORT_LOCALE, new Locale("es", "BO"));
+            generadorReporte.generarSqlReportePdf("ticketservices", "classpath:reportes/ticketservices.jrxml", parametros, response);
+            registrarReporteGenerado(headers, "TICKET_SERVICES", "reserva", uuid,
+                    "Generó ticket de liquidación de servicios", "{\"uuid\":\"" + safeValue(uuid) + "\"}");
+        } catch (Exception exception) {
+            applicationLog.error("Services ticket report failed", exception);
+            sendErrorResponse(response, 500, "No se pudo generar el ticket de servicios.");
         }
     }
 

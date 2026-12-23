@@ -44,6 +44,8 @@ public class    ReservaDto {
     private String anuladoPor;
     private String estadoValidacion; // "PENDIENTE", "APROBADA", "RECHAZADA"
 
+    private String observaciones;
+
     private String estadoReserva;
 
     private String tipoReserva; //puntual / recurrente

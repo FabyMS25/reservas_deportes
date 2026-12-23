@@ -31,7 +31,6 @@ public class ReservaPuntualMapper {
         dto.setCategoria(reservaPuntual.getCategoria());
         dto.setSuperficie(reservaPuntual.getSuperficie());
         dto.setPeriodo(reservaPuntual.getPeriodo());
-        dto.setObservaciones(reservaPuntual.getObservaciones());
 
         // Map parent reservation if requested and available
         if (includeReserva && reservaPuntual.getReserva() != null) {
@@ -73,7 +72,6 @@ public class ReservaPuntualMapper {
         entity.setCategoria(reservaPuntualDto.getCategoria());
         entity.setSuperficie(reservaPuntualDto.getSuperficie());
         entity.setPeriodo(reservaPuntualDto.getPeriodo());
-        entity.setObservaciones(reservaPuntualDto.getObservaciones());
 
         if (includeReserva && reservaPuntualDto.getReservaDto() != null) {
             entity.setReserva(ReservaMapper.toEntity(reservaPuntualDto.getReservaDto()));
@@ -98,7 +96,6 @@ public class ReservaPuntualMapper {
         entity.setCategoria(dto.getCategoria());
         entity.setSuperficie(dto.getSuperficie());
         entity.setPeriodo(dto.getPeriodo());
-        entity.setObservaciones(dto.getObservaciones());
 
         return entity;
     }

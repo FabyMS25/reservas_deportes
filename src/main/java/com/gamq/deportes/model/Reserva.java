@@ -88,6 +88,9 @@ public class Reserva {
     @Column(name = "estado_reserva", nullable = false, length = 20)
     private String estadoReserva = "borrador";
 
+    @Column(name = "observaciones", length = 500)
+    private String observaciones;
+
     @Column(name = "tipo_reserva", nullable = false, length = 20)
     private String tipoReserva;
 
@@ -136,6 +139,9 @@ public class Reserva {
 
     @OneToMany(mappedBy = "reserva", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<ReservaBorderoux> reservasBorderouxList = new ArrayList<>();
+
+    @OneToOne(mappedBy = "reserva", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    private ReservaServices reservaServices;
 
     @OneToMany(mappedBy = "reserva", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @OrderBy("idPago ASC")

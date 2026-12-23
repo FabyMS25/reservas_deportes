@@ -69,6 +69,7 @@ public class TarifasServiceImpl implements TarifasService {
 
     public TarifaDto crearTarifa(TarifaDto tarifaDto){
         if (tarifaDto != null) {
+            tarifaDto.validarTipoCobroPermitido();
             Tarifa newTarifa = TarifaMapper.toEntity(tarifaDto);
             CampoDeportivo campo = obtenerCampo(tarifaDto.getCampoDeportivoDto().getUuid());
             newTarifa.setCampoDeportivo(campo);
@@ -102,6 +103,7 @@ public class TarifasServiceImpl implements TarifasService {
     @Transactional
     public TarifaDto actualizarTarifa(TarifaDto tarifaDto) {
         if (tarifaDto != null) {
+            tarifaDto.validarTipoCobroPermitido();
             Tarifa tarifaExistente  = tarifaRepository.findByUuid(tarifaDto.getUuid())
                     .orElseThrow(() -> new NotFoundException(TARIFA, tarifaDto.getUuid()));
             String datosAnterior = buildTarifaSnapshot(tarifaExistente);

@@ -32,6 +32,7 @@ public class ReservaMapper {
         reservaDto.setEstadoValidacion(reserva.getEstadoValidacion());
 
         // Reservation status and type
+        reservaDto.setObservaciones(reserva.getObservaciones());
         reservaDto.setEstadoReserva(reserva.getEstadoReserva());
         reservaDto.setTipoReserva(reserva.getTipoReserva());
         reservaDto.setNumeroReserva(reserva.getNumeroReserva());
@@ -127,6 +128,7 @@ public class ReservaMapper {
         reserva.setAnuladoPor(reservaDto.getAnuladoPor());
         reserva.setEstadoValidacion(reservaDto.getEstadoValidacion());
 
+        reserva.setObservaciones(reservaDto.getObservaciones());
         reserva.setEstadoReserva(reservaDto.getEstadoReserva());
         reserva.setTipoReserva(reservaDto.getTipoReserva());
         reserva.setNumeroReserva(reservaDto.getNumeroReserva());
@@ -162,6 +164,9 @@ public class ReservaMapper {
         reserva.setAnuladoPor(reservaDto.getAnuladoPor());
         reserva.setEstadoValidacion(reservaDto.getEstadoValidacion());
 
+        if (reservaDto.getObservaciones() != null) {
+            reserva.setObservaciones(reservaDto.getObservaciones());
+        }
         reserva.setEstadoReserva(reservaDto.getEstadoReserva());
         reserva.setTipoReserva(reservaDto.getTipoReserva());
         reserva.setNumeroReserva(reservaDto.getNumeroReserva());

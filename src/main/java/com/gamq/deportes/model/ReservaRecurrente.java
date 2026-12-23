@@ -63,8 +63,6 @@ public class ReservaRecurrente {
     private String categoria;
     @Column(name = "superficie")
     private String superficie;
-    @Column(name = "observaciones", columnDefinition = "TEXT")
-    private String observaciones;
 
     @OneToOne(cascade = {CascadeType.PERSIST, CascadeType.MERGE, CascadeType.REFRESH})
     @JoinColumn(name="id_tablero")

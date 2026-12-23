@@ -20,7 +20,7 @@
           CON.telefono AS tel, RP.fecha_fin, RE.numero_tasa, RE.monto_total,
           RE.numero_reserva, CA.codigo, (COM.nombre || ' ' || CA.nombre) AS comp,
           TA.descripcion, TA.precio_base, RP.cantidad_sesiones AS se, RP.tarifa_mensual AS tam,
-          TA.tipo_cobro, RP.cantidad_personas AS per, RP.observaciones,
+          TA.tipo_cobro, RP.cantidad_personas AS per, RE.observaciones,
           (CON.nombre || ' ' || CON.primer_apellido || ' ' || CON.segundo_apellido) AS contri,
           CON.numero_documento AS ci, COM.nombre AS cancha, COM.ubicacion
       FROM reservas AS RE

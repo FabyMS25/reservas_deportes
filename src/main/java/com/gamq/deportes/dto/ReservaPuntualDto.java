@@ -38,7 +38,6 @@ public class ReservaPuntualDto {
     private BigDecimal precioBaseAplicado;
     private String categoria; //saved to identify later
     private String superficie; //saved to identify later
-    private String observaciones;
     private String periodo;
 
     private ReservaDto reservaDto;

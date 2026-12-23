@@ -44,6 +44,7 @@ public class ApiServiceImpl extends AbstractClient implements ApiService {
             throw new IllegalArgumentException("Faltan los datos de la solicitud RUAT.");
         }
         TasaRequest request = wrapper.getTasa();
+        ValidacionObservacion.validar(request.getObservacion());
         request.setCodigoUsuario(requiredTextConfig("CODIGO_USUARIO_RUAT"));
         request.setServicioMunicipal(requiredTextConfig("SERVICIO_MUNICIPAL_RUAT"));
         return gatewayPost("/taxes", request);

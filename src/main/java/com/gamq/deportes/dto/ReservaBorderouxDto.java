@@ -27,7 +27,6 @@ public class ReservaBorderouxDto {
     private LocalDate fechaActividad;
     private BigDecimal porcentajeAplicado;
     private BigDecimal subtotal;
-    private String observaciones;
     private ComplejoDeportivoDto complejoDto;
     private CampoDeportivoDto campoDeportivoDto;
     private CategoriaDeportivaDto categoriaDeportivaDto;

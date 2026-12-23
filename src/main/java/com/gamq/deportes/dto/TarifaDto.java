@@ -39,8 +39,16 @@ public class TarifaDto {
     private String descripcion;
     private String observaciones;
     @Column(name = "tipo_cobro", length = 20)
-    @Pattern(regexp = "por_hora|por_persona|por_evento|por_sesion|mensualidad|por_club", message = "Tipo de cobro no válido")
+    @Pattern(regexp = "por_hora|por_persona|por_evento|por_sesion|mensualidad", message = "Tipo de cobro no válido")
     private String tipoCobro; // 'por_hora' | 'por_persona' | 'por_evento' | 'por_sesion' | 'mensualidad' | 'por_club';
+
+    /** Reject the retired billing type on tariff writes, including nested field tariffs. */
+    public void validarTipoCobroPermitido() {
+        if ("por_club".equalsIgnoreCase(tipoCobro == null ? "" : tipoCobro.trim())) {
+            throw new IllegalArgumentException("El tipo de cobro por club ya no esta disponible; seleccione mensualidad o por sesion");
+        }
+    }
+
     private String frecuencia; // 'diaria' | 'semanal' | 'mensual'; // For recurring calculations
     private BigDecimal sesionesIncluidas; // number; // For 'mensualidad' or 'por_club' types
 

@@ -1,5 +1,6 @@
 package com.gamq.deportes.service.implement;
 
+import com.gamq.deportes.audit.ReservaAuditoriaSnapshot;
 import com.gamq.deportes.dto.ClasificadorRuatDto;
 import com.gamq.deportes.dto.ReservaDto;
 import com.gamq.deportes.dto.ReservaBorderouxDto;
@@ -16,6 +17,7 @@ import com.gamq.deportes.dto.mapper.ReservaTarifaDetalleMapper;
 import com.gamq.deportes.model.*;
 import com.gamq.deportes.repository.*;
 import com.gamq.deportes.service.ReservaService;
+import com.gamq.deportes.service.ReservaServicesService;
 import com.gamq.deportes.exception.NotFoundException;
 import com.gamq.deportes.exception.NullReferenceException;
 import com.gamq.deportes.utils.OrdenListados;
@@ -74,14 +76,12 @@ public class ReservaServiceImpl implements ReservaService {
     private static final String DURACION_MAXIMA_PUNTUALES = "DURACION_MAXIMA_PUNTUALES";
     private static final String DURACION_MAXIMA_EVENTOS = "DURACION_MAXIMA_EVENTOS";
     private static final String DURACION_MAXIMA_RECURRENTES = "DURACION_MAXIMA_RECURRENTES";
-    /**
-     * Clasificador RUAT por defecto para liquidaciones Borderoux:
-     * 30678 - RESERVA CAMPOS DEPORTIVOS POR EVENTO (tipo arancel DI).
-     */
-    private static final String CLASIFICADOR_RUAT_BORDEROUX = "30678";
 
     @Autowired
     private ReservaRepository reservaRepository;
+
+    @Autowired
+    private ReservaServicesService reservaServicesService;
 
     @Autowired
     private ReservaRuatRevisionService ruatRevisionService;
@@ -437,9 +437,20 @@ public class ReservaServiceImpl implements ReservaService {
             throw new NullReferenceException(RESERVA);
         }
 
+        String tipoReserva = reservaDto.getTipoReserva() == null
+                ? "" : reservaDto.getTipoReserva().trim();
+        if (tipoReserva.isEmpty()) {
+            throw new IllegalArgumentException("El tipo de reserva es requerido");
+        }
+        reservaDto.setTipoReserva(tipoReserva);
+        // The default text is selected by the form. The backend only validates
+        // the value received and never invents or replaces the user's text.
+        ValidacionObservacion.validar(reservaDto.getObservaciones());
+
         // Validate required fields
         boolean esBorderoux = "borderoux".equalsIgnoreCase(reservaDto.getTipoReserva());
         boolean esPuntualResagada = "puntual_resagada".equalsIgnoreCase(reservaDto.getTipoReserva());
+        boolean esServices = "services".equalsIgnoreCase(reservaDto.getTipoReserva());
         boolean esRegistroPorActividades = esBorderoux || esPuntualResagada;
         if (!esRegistroPorActividades
                 && (reservaDto.getCampoDeportivoDto() == null
@@ -451,9 +462,6 @@ public class ReservaServiceImpl implements ReservaService {
             throw new IllegalArgumentException("El contribuyente es requerido");
         }
 
-        if (reservaDto.getTipoReserva() == null || reservaDto.getTipoReserva().trim().isEmpty()) {
-            throw new IllegalArgumentException("El tipo de reserva es requerido");
-        }
         boolean esPeriodo = "periodo".equalsIgnoreCase(reservaDto.getTipoReserva());
         if (esPeriodo) {
             validarCabeceraPeriodo(reservaDto);
@@ -461,7 +469,7 @@ public class ReservaServiceImpl implements ReservaService {
         if (esRegistroPorActividades) {
             validarCabeceraBorderoux(reservaDto);
         }
-        if (esPeriodo || esRegistroPorActividades) {
+        if (esPeriodo || esRegistroPorActividades || esServices) {
             if (reservaDto.getNumeroTasa() == null || reservaDto.getNumeroTasa().isBlank()) {
                 throw new IllegalArgumentException("Debe registrar primero la tasa en RUAT");
             }
@@ -489,8 +497,10 @@ public class ReservaServiceImpl implements ReservaService {
                 boolean mismosDetalles = esPeriodo
                         ? mismosDetallesPeriodo(existente, reservaDto)
                         : mismosDetallesBorderoux(existente, reservaDto);
+                boolean mismasObservaciones = !esPeriodo || Objects.equals(
+                        existente.getObservaciones(), reservaDto.getObservaciones());
                 if (mismoTipo && mismoContribuyente && mismaOrganizacion && mismoMonto
-                        && mismoClasificador && mismosDetalles) {
+                        && mismoClasificador && mismosDetalles && mismasObservaciones) {
                     return ReservaMapper.toDto(existente);
                 }
                 throw new IllegalArgumentException("La tasa RUAT ya est\u00e1 asociada a otra operaci\u00f3n; no se puede reutilizar");
@@ -518,12 +528,21 @@ public class ReservaServiceImpl implements ReservaService {
         if (reservaDto.getTarifaDto() != null && reservaDto.getTarifaDto().getUuid() != null) {
             tarifa = getTarifa(reservaDto.getTarifaDto().getUuid());
         }
+        if (tarifa != null && ("puntual".equalsIgnoreCase(reservaDto.getTipoReserva())
+                || "recurrente".equalsIgnoreCase(reservaDto.getTipoReserva()) || esPuntualResagada)) {
+            ClasificadorRuat clasificador = tarifa.getClasificadorRuat();
+            String nombre = clasificador == null ? null : clasificador.getNombre();
+            if (!PoliticaClasificadorReserva.permite(reservaDto.getTipoReserva(), nombre)) {
+                throw new IllegalArgumentException("El clasificador de la tarifa no corresponde al tipo de reserva");
+            }
+            if (reservaDto.getClasificadorRuatId() != null && !reservaDto.getClasificadorRuatId().isBlank()
+                    && !Objects.equals(reservaDto.getClasificadorRuatId(), clasificador.getUuid())) {
+                throw new IllegalArgumentException("El clasificador enviado no coincide con el de la tarifa");
+            }
+        }
         if (esPuntualResagada) {
             if (tarifa == null) {
-                throw new IllegalArgumentException("Debe seleccionar una tarifa por hora para el registro puntual rezagado");
-            }
-            if (!"por_hora".equalsIgnoreCase(tarifa.getTipoCobro())) {
-                throw new IllegalArgumentException("La tarifa del registro puntual rezagado debe ser por hora");
+                throw new IllegalArgumentException("Debe seleccionar una tarifa puntual para el registro puntual rezagado");
             }
             String tariffComplexUuid = tarifa.getCampoDeportivo() == null
                     || tarifa.getCampoDeportivo().getComplejo() == null
@@ -541,10 +560,8 @@ public class ReservaServiceImpl implements ReservaService {
         if (reservaDto.getOrganizacionDto() != null && reservaDto.getOrganizacionDto().getUuid() != null) {
             organizacion = getOrganizacion(reservaDto.getOrganizacionDto().getUuid());
         }
-        if (esRegistroPorActividades) {
-            if (esBorderoux) {
-                validarPorcentajesBorderouxContribuyente(reservaDto, organizacion);
-            }
+        if (esBorderoux) {
+            validarPorcentajesBorderouxContribuyente(reservaDto, organizacion);
             ClasificadorRuatDto clasificadorBorderoux = obtenerClasificadorBorderoux();
             if (!Objects.equals(clasificadorBorderoux.getUuid(), reservaDto.getClasificadorRuatId())) {
                 throw new IllegalArgumentException("El clasificador RUAT no corresponde a liquidaciones Borderoux");
@@ -583,11 +600,25 @@ public class ReservaServiceImpl implements ReservaService {
         }
 
         Reserva nuevaReserva = ReservaMapper.toEntity(reservaDto);
+        // These fields belong exclusively to the server. Values sent by the
+        // browser cannot be used to impersonate an existing record or an
+        // approval/cancellation event.
+        nuevaReserva.setUuid(null);
+        nuevaReserva.setPublicId(null);
+        nuevaReserva.setEstado(false);
+        nuevaReserva.setAutorizadoPor(null);
+        nuevaReserva.setAprobadoPor(null);
+        nuevaReserva.setAnuladoPor(null);
+        nuevaReserva.setFechaAprobacion(null);
+        nuevaReserva.setFechaRechazo(null);
+        nuevaReserva.setMotivoRechazo(null);
         nuevaReserva.setCampoDeportivo(campoDeportivo);
         nuevaReserva.setContribuyente(contribuyente);
         nuevaReserva.setTarifa(tarifa); // This can be null
         nuevaReserva.setNumeroReserva(numeroReserva);
         nuevaReserva.setTipoReserva(reservaDto.getTipoReserva()); // Ensure tipo is set
+        // Audit identity is server-owned; never trust a creadoPor value sent by the browser.
+        nuevaReserva.setCreadoPor(usuarioActualUuid());
 
         if (organizacion != null) {
             nuevaReserva.setOrganizacion(organizacion);
@@ -606,12 +637,14 @@ public class ReservaServiceImpl implements ReservaService {
 
         if ("puntual".equalsIgnoreCase(reservaDto.getTipoReserva()) && reservaDto.getReservaPuntualDto() != null) {
             ReservaPuntual puntual = ReservaPuntualMapper.toEntity(reservaDto.getReservaPuntualDto(), false);
+            puntual.setUuid(null);
             puntual.setReserva(nuevaReserva);
             nuevaReserva.setReservaPuntual(puntual);
         }
 
         if ("recurrente".equalsIgnoreCase(reservaDto.getTipoReserva()) && reservaDto.getReservaRecurrenteDto() != null) {
             ReservaRecurrente recurrente = ReservaRecurrenteMapper.toEntity(reservaDto.getReservaRecurrenteDto(), false);
+            recurrente.setUuid(null);
 
             if (recurrente.getTablero() != null && recurrente.getTablero().getIdTablero() == null) {
                 Tablero tableroGuardado = tableroRepository.save(recurrente.getTablero());
@@ -655,6 +688,7 @@ public class ReservaServiceImpl implements ReservaService {
         if (reservaDto.getTarifaDetallesDtoList() != null && !reservaDto.getTarifaDetallesDtoList().isEmpty()) {
             reservaDto.getTarifaDetallesDtoList().forEach(detalleDto -> {
                 ReservaTarifaDetalle detalle = ReservaTarifaDetalleMapper.toEntity(detalleDto);
+                detalle.setUuid(null);
                 detalle.setReserva(nuevaReserva);
 
                 if (detalleDto.getTarifaDto() != null && detalleDto.getTarifaDto().getUuid() != null) {
@@ -726,7 +760,7 @@ public class ReservaServiceImpl implements ReservaService {
                 .sorted().collect(Collectors.joining(";"));
         return actividad.getFechaActividad() + "|" + complejo + "|" + categoria + "|"
                 + decimalFirma(actividad.getPorcentajeAplicado()) + "|" + decimalFirma(actividad.getSubtotal())
-                + "|" + Objects.toString(actividad.getObservaciones(), "") + "|" + talonarios;
+                + "|" + talonarios;
     }
 
     private String firmaBorderoux(ReservaBorderouxDto actividad, boolean esPuntualResagada) {
@@ -744,7 +778,7 @@ public class ReservaServiceImpl implements ReservaService {
                 .sorted().collect(Collectors.joining(";"));
         return actividad.getFechaActividad() + "|" + complejo + "|" + categoria + "|"
                 + decimalFirma(porcentaje) + "|" + decimalFirma(actividad.getSubtotal())
-                + "|" + Objects.toString(actividad.getObservaciones(), "") + "|" + talonarios;
+                + "|" + talonarios;
     }
 
     private String decimalFirma(BigDecimal value) {
@@ -754,11 +788,14 @@ public class ReservaServiceImpl implements ReservaService {
     @Override
     @Transactional(readOnly = true)
     public ClasificadorRuatDto obtenerClasificadorBorderoux() {
-        ClasificadorRuat clasificador = clasificadorRuatRepository
-                .findByCodigo(CLASIFICADOR_RUAT_BORDEROUX)
-                .orElseThrow(() -> new IllegalStateException(
-                        "No está configurado el clasificador RUAT " + CLASIFICADOR_RUAT_BORDEROUX
-                                + " requerido para liquidaciones Borderoux"));
+        List<ClasificadorRuat> coincidencias = clasificadorRuatRepository
+                .findByNombreContainingIgnoreCase(PoliticaClasificadorReserva.EVENTO).stream()
+                .filter(c -> c.getNombre() != null && PoliticaClasificadorReserva.EVENTO.equalsIgnoreCase(c.getNombre().trim()))
+                .toList();
+        if (coincidencias.size() != 1) {
+            throw new IllegalStateException("Se requiere exactamente un clasificador RUAT para eventos en liquidaciones Borderoux");
+        }
+        ClasificadorRuat clasificador = coincidencias.get(0);
         return ClasificadorRuatMapper.toDto(clasificador);
     }
 
@@ -778,11 +815,15 @@ public class ReservaServiceImpl implements ReservaService {
         if (reservaDto == null) {
             throw new NullReferenceException(RESERVA);
         }
+        if (reservaDto.getObservaciones() != null) {
+            ValidacionObservacion.validar(reservaDto.getObservaciones());
+        }
 
         Optional<Reserva> reservaOptional = reservaRepository.findByUuid(reservaDto.getUuid());
 
         if (reservaOptional.isPresent()) {
             Reserva reservaExistente = reservaOptional.get();
+            String snapshotAnterior = buildReservaSnapshot(reservaExistente);
             String estadoAnterior = reservaExistente.getEstadoReserva();
             String estadoValidacionAnterior = reservaExistente.getEstadoValidacion();
 
@@ -803,19 +844,25 @@ public class ReservaServiceImpl implements ReservaService {
                                 ? reservaDto.getFechaActualizacion()
                                 : LocalDateTime.now());
                 Reserva reservaActualizada = reservaRepository.save(reservaExistente);
+                String usuarioActual = usuarioActualUuid();
                 registrarAuditoria(
                         reservaActualizada,
                         "UPDATE",
                         estadoAnterior,
                         reservaActualizada.getEstadoReserva(),
-                        reservaDto.getAprobadoPor(),
+                        usuarioActual != null ? usuarioActual : reservaDto.getAprobadoPor(),
                         "Estado de reserva actualizado",
-                        null
+                        ReservaAuditoriaSnapshot.change(
+                                snapshotAnterior,
+                                buildReservaSnapshot(reservaActualizada))
                 );
                 return ReservaMapper.toDto(reservaActualizada);
             }
 
+            String creadoPorAnterior = reservaExistente.getCreadoPor();
             ReservaMapper.updateEntityFromDto(reservaDto, reservaExistente);
+            // `creado_por` identifies the creator, not the last editor.
+            reservaExistente.setCreadoPor(creadoPorAnterior);
 
             if (!Objects.equals(estadoValidacionAnterior, reservaExistente.getEstadoValidacion())
                     && "RECHAZADA".equalsIgnoreCase(reservaExistente.getEstadoValidacion())) {
@@ -857,15 +904,17 @@ public class ReservaServiceImpl implements ReservaService {
             aplicarPoliticaPago(reservaExistente);
 
             Reserva reservaActualizada = reservaRepository.save(reservaExistente);
+            String usuarioActual = usuarioActualUuid();
             registrarAuditoria(
                     reservaActualizada,
                     "UPDATE",
                     estadoAnterior,
                     reservaActualizada.getEstadoReserva(),
-                    reservaDto.getAprobadoPor(),
+                    usuarioActual != null ? usuarioActual : reservaDto.getAprobadoPor(),
                     "Reserva actualizada",
-                    "{\"estadoValidacionAnterior\":\"" + safeValue(estadoValidacionAnterior)
-                            + "\",\"estadoValidacionNuevo\":\"" + safeValue(reservaActualizada.getEstadoValidacion()) + "\"}"
+                    ReservaAuditoriaSnapshot.change(
+                            snapshotAnterior,
+                            buildReservaSnapshot(reservaActualizada))
             );
             return ReservaMapper.toDto(reservaActualizada);
         } else {
@@ -906,6 +955,7 @@ public class ReservaServiceImpl implements ReservaService {
     public ReservaDto aprobarReserva(String uuid, String aprobadoPor, String observacion) {
         Reserva reserva = reservaRepository.findByUuidForRevision(uuid)
                 .orElseThrow(() -> new NotFoundException(RESERVA, uuid));
+        String snapshotAnterior = buildReservaSnapshot(reserva);
         String estadoAnterior = reserva.getEstadoReserva();
         String estadoValidacionAnterior = reserva.getEstadoValidacion();
 
@@ -938,7 +988,9 @@ public class ReservaServiceImpl implements ReservaService {
         }
         reserva.setEstadoReserva("PENDIENTE");
         reserva.setEstadoValidacion("APROBADA");
-        reserva.setAprobadoPor(aprobadoPor);
+        String usuarioActual = usuarioActualUuid();
+        String actor = usuarioActual != null ? usuarioActual : aprobadoPor;
+        reserva.setAprobadoPor(actor);
         reserva.setFechaAprobacion(fechaAprobacion);
         reserva.setFechaActualizacion(fechaAprobacion);
 
@@ -948,10 +1000,11 @@ public class ReservaServiceImpl implements ReservaService {
                 "APPROVE",
                 estadoAnterior,
                 reservaAprobada.getEstadoReserva(),
-                aprobadoPor,
+                actor,
                 observacion == null || observacion.isBlank() ? "Reserva aprobada" : observacion.trim(),
-                "{\"estadoValidacionAnterior\":\"" + safeValue(estadoValidacionAnterior)
-                        + "\",\"estadoValidacionNuevo\":\"" + safeValue(reservaAprobada.getEstadoValidacion()) + "\"}"
+                ReservaAuditoriaSnapshot.change(
+                        snapshotAnterior,
+                        buildReservaSnapshot(reservaAprobada))
         );
         notificarReserva(reservaAprobada, NOTIFICAR_RESULTADO_SOLICITUD, "Solicitud aprobada",
                 "La solicitud fue aprobada",
@@ -967,6 +1020,7 @@ public class ReservaServiceImpl implements ReservaService {
         if (!reserva.esRecurrenteGratuitaDeEscuela()) {
             throw new IllegalArgumentException("El cierre corresponde a una reserva recurrente gratuita de escuela municipal");
         }
+        String snapshotAnterior = buildReservaSnapshot(reserva);
         String anterior = reserva.getEstadoReserva();
         if ("COMPLETADA".equalsIgnoreCase(anterior)) return ReservaMapper.toDto(reserva);
         if (!"APROBADA".equalsIgnoreCase(reserva.getEstadoValidacion())
@@ -981,7 +1035,8 @@ public class ReservaServiceImpl implements ReservaService {
         String usuario = authentication != null && authentication.getPrincipal() instanceof DeportesPrincipal
                 ? ((DeportesPrincipal) authentication.getPrincipal()).getSubject() : null;
         registrarAuditoria(guardada, "COMPLETE_SCHOOL", anterior, "COMPLETADA", usuario,
-                "Cierre manual de reserva base: el usuario confirmó el registro de las mensualidades pendientes", null);
+                "Cierre manual de reserva base: el usuario confirmó el registro de las mensualidades pendientes",
+                ReservaAuditoriaSnapshot.change(snapshotAnterior, buildReservaSnapshot(guardada)));
         return ReservaMapper.toDto(guardada);
     }
 
@@ -1005,14 +1060,15 @@ public class ReservaServiceImpl implements ReservaService {
                 Map.entry("cancelacionAutomatica", "cancelacionAutomatica"), Map.entry("esReservaGratuita", "esReservaGratuita"),
                 Map.entry("motivoGratuidad", "motivoGratuidad"), Map.entry("estadoValidacion", "estadoValidacion"),
                 Map.entry("estadoReserva", "estadoReserva"), Map.entry("pagosDtoList[0].estadoPago", "estadoPagoOrden"),
-                Map.entry("fechaCreacion", "fechaCreacion"));
+                Map.entry("fechaCreacion", "fechaCreacion"),
+                Map.entry("fechaActualizacion", "fechaActualizacion"));
         Set<String> puntual = Set.of("superficie", "categoria", "fechaUso", "horaInicio", "horaFin", "duracionHoras",
                 "cantidadPersonas", "precioBaseAplicado", "observaciones", "fechaUsoReal", "periodo");
         Set<String> recurrente = Set.of("superficie", "categoria", "fechaInicio", "fechaFin", "diasSemana", "cantidadSesiones",
                 "duracionSesionHoras", "cantidadPersonas", "precioBaseAplicado", "observaciones", "activo");
         String property = common.containsKey(key) ? prefix + common.get(key)
                 : "puntual".equals(tipo) && puntual.contains(key) || "recurrente".equals(tipo) && recurrente.contains(key) ? key : null;
-        if (property == null) property = "puntual".equals(tipo) ? "fechaUso" : "recurrente".equals(tipo) ? "fechaInicio" : "fechaCreacion";
+        if (property == null) property = "puntual".equals(tipo) ? "fechaUso" : "recurrente".equals(tipo) ? "reserva.fechaActualizacion" : "fechaCreacion";
         org.springframework.data.domain.Sort.Direction direction = "desc".equalsIgnoreCase(direccion) || child && !"asc".equalsIgnoreCase(direccion)
                 ? org.springframework.data.domain.Sort.Direction.DESC : org.springframework.data.domain.Sort.Direction.ASC;
         // Stable secondary order avoids repeated or skipped rows on equal values across pages.
@@ -1032,6 +1088,7 @@ public class ReservaServiceImpl implements ReservaService {
                 || reserva.esRecurrenteGratuitaDeEscuela()) {
             throw new IllegalArgumentException("Esta reserva no admite esta acción de uso. Las bases gratuitas de escuela tienen su propio cierre.");
         }
+        String snapshotAnterior = buildReservaSnapshot(reserva);
         String anterior = reserva.getEstadoReserva();
         if (estado.equals(anterior)) return ReservaMapper.toDto(reserva);
         if (!"APROBADA".equalsIgnoreCase(reserva.getEstadoValidacion())
@@ -1044,7 +1101,8 @@ public class ReservaServiceImpl implements ReservaService {
                 ? ((DeportesPrincipal) authentication.getPrincipal()).getSubject() : null;
         Reserva guardada = reservaRepository.save(reserva);
         registrarAuditoria(guardada, "NO_SHOW".equals(estado) ? "NO_SHOW" : "COMPLETE_USE", anterior, estado,
-                usuario, observacion, null);
+                usuario, observacion,
+                ReservaAuditoriaSnapshot.change(snapshotAnterior, buildReservaSnapshot(guardada)));
         return ReservaMapper.toDto(guardada);
     }
 
@@ -1060,12 +1118,13 @@ public class ReservaServiceImpl implements ReservaService {
                 || (reserva.getNumeroTasa() != null && !reserva.getNumeroTasa().isBlank())) {
             throw new IllegalStateException("Solo se puede rechazar una solicitud pendiente de validación y sin tasa.");
         }
+        String snapshotAnterior = buildReservaSnapshot(reserva);
         String estadoAnterior = reserva.getEstadoReserva();
-        String estadoValidacionAnterior = reserva.getEstadoValidacion();
-
         reserva.setEstadoValidacion("RECHAZADA");
         reserva.setMotivoRechazo(motivoRechazo);
-        reserva.setAprobadoPor(aprobadoPor);
+        String usuarioActual = usuarioActualUuid();
+        String actor = usuarioActual != null ? usuarioActual : aprobadoPor;
+        reserva.setAprobadoPor(actor);
         reserva.setFechaRechazo(LocalDateTime.now());
         reserva.setFechaActualizacion(LocalDateTime.now());
 
@@ -1075,10 +1134,11 @@ public class ReservaServiceImpl implements ReservaService {
                 "REJECT",
                 estadoAnterior,
                 reservaRechazada.getEstadoReserva(),
-                aprobadoPor,
+                actor,
                 "Reserva rechazada: " + motivoRechazo,
-                "{\"estadoValidacionAnterior\":\"" + safeValue(estadoValidacionAnterior)
-                        + "\",\"estadoValidacionNuevo\":\"" + safeValue(reservaRechazada.getEstadoValidacion()) + "\"}"
+                ReservaAuditoriaSnapshot.change(
+                        snapshotAnterior,
+                        buildReservaSnapshot(reservaRechazada))
         );
         notificarReserva(reservaRechazada, NOTIFICAR_RESULTADO_SOLICITUD, "Solicitud rechazada",
                 "La solicitud fue rechazada. Motivo: " + safeValue(motivoRechazo),
@@ -1107,7 +1167,14 @@ public class ReservaServiceImpl implements ReservaService {
 
         var resultado = new com.gamq.deportes.dto.ReservaRevisionPage.Resultado()
                 .setReservaDto(ReservaMapper.toDto(reserva)).setEstadoAnterior(estadoAnterior);
-        if ("CANCELADA".equalsIgnoreCase(estadoAnterior)) return resultado;
+        if ("CANCELADA".equalsIgnoreCase(estadoAnterior)) {
+            // Idempotent repair for a services liquidation that was cancelled
+            // before its book-entry release was applied.
+            if ("services".equalsIgnoreCase(reserva.getTipoReserva())) {
+                reservaServicesService.restoreBookEntriesAfterCancellation(reserva.getUuid());
+            }
+            return resultado;
+        }
         if (Set.of("SOLICITADA", "COMPLETADA", "EXPIRADA", "NO_SHOW").contains(estadoAnterior)) {
             throw new IllegalStateException("Este estado no admite anulación manual. Las solicitudes requieren rechazo administrativo.");
         }
@@ -1133,6 +1200,9 @@ public class ReservaServiceImpl implements ReservaService {
         reserva.setFechaActualizacion(LocalDateTime.now());
 
         Reserva reservaCancelada = reservaRepository.save(reserva);
+        if ("services".equalsIgnoreCase(reservaCancelada.getTipoReserva())) {
+            reservaServicesService.restoreBookEntriesAfterCancellation(reservaCancelada.getUuid());
+        }
         registrarAuditoria(
                 reservaCancelada,
                 "CANCEL",
@@ -1315,9 +1385,11 @@ public class ReservaServiceImpl implements ReservaService {
                 throw new IllegalArgumentException(
                         "El registro Borderoux " + indiceRegistro + " requiere un complejo deportivo");
             }
-            if (!esPuntualResagada && (borderouxDto.getPorcentajeAplicado() == null
+            if (borderouxDto.getPorcentajeAplicado() == null
                     || borderouxDto.getPorcentajeAplicado().signum() <= 0
-                    || borderouxDto.getPorcentajeAplicado().compareTo(BigDecimal.valueOf(100)) > 0)) {
+                    || borderouxDto.getPorcentajeAplicado().compareTo(BigDecimal.valueOf(100)) > 0
+                    || (esPuntualResagada
+                    && borderouxDto.getPorcentajeAplicado().compareTo(BigDecimal.valueOf(100)) != 0)) {
                 throw new IllegalArgumentException(
                         "El registro Borderoux " + indiceRegistro
                                 + " requiere un porcentaje mayor a 0 y menor o igual a 100");
@@ -1327,11 +1399,10 @@ public class ReservaServiceImpl implements ReservaService {
                         "El registro Borderoux " + indiceRegistro + " requiere al menos un talonario");
             }
 
-            BigDecimal porcentaje = esPuntualResagada
-                    ? BigDecimal.valueOf(100).setScale(2, RoundingMode.HALF_UP)
-                    : borderouxDto.getPorcentajeAplicado().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal porcentaje = borderouxDto.getPorcentajeAplicado().setScale(2, RoundingMode.HALF_UP);
 
             ReservaBorderoux borderoux = ReservaBorderouxMapper.toEntity(borderouxDto);
+            borderoux.setUuid(null);
             borderoux.setReserva(reserva);
             if (tieneComplejo) {
                 borderoux.setComplejoDeportivo(getComplejoDeportivo(borderouxDto.getComplejoDto().getUuid()));
@@ -1365,7 +1436,7 @@ public class ReservaServiceImpl implements ReservaService {
                         : talonarioDto.getPrecioBoleta().signum() < 0)) {
                     throw new IllegalArgumentException(
                             esPuntualResagada
-                                    ? "El precio por hora del detalle " + indiceTalonario
+                                    ? "El precio unitario del detalle " + indiceTalonario
                                     + " del registro puntual rezagado " + indiceRegistro + " debe ser mayor a cero"
                                     : "El precio de boleta del talonario " + indiceTalonario
                                     + " del registro Borderoux " + indiceRegistro + " es requerido y no puede ser negativo");
@@ -1419,11 +1490,12 @@ public class ReservaServiceImpl implements ReservaService {
                         || totalBoletas.compareTo(talonarioDto.getTotalBoletas().setScale(2, RoundingMode.HALF_UP)) != 0
                         || montoEsperado.compareTo(montoBorderoux) != 0) {
                     throw new IllegalArgumentException(esPuntualResagada
-                            ? "El importe de la actividad debe coincidir con las horas y el precio por hora"
+                            ? "El importe de la actividad debe coincidir con la cantidad y el precio unitario"
                             : "Los importes del talonario no coinciden con las cantidades y porcentaje configurados");
                 }
 
                 ReservaBorderouxTalonario talonario = ReservaBorderouxTalonarioMapper.toEntity(talonarioDto);
+                talonario.setUuid(null);
                 talonario.setNumeroInicial(numeroInicial);
                 talonario.setNumeroFinal(numeroFinal);
                 talonario.setSerieTalonario(talonarioDto.getSerieTalonario() == null
@@ -1475,6 +1547,7 @@ public class ReservaServiceImpl implements ReservaService {
                 throw new IllegalArgumentException("Cada detalle de periodo debe identificar un estudiante");
             }
             ReservaPeriodo periodo = ReservaPeriodoMapper.toEntity(detalleDto);
+            periodo.setUuid(null);
             periodo.setReserva(reserva);
             if (detalleDto.getReservaRecurrenteBaseDto() == null
                     || detalleDto.getReservaRecurrenteBaseDto().getUuid() == null) {
@@ -1503,10 +1576,11 @@ public class ReservaServiceImpl implements ReservaService {
                     || !base.getOrganizacion().getUuid().equals(reserva.getOrganizacion().getUuid())) {
                 throw new IllegalArgumentException("La reserva recurrente base no pertenece a la escuela seleccionada");
             }
-            String clasificadorBase = base.getTarifa() == null || base.getTarifa().getClasificadorRuat() == null
-                    ? null : base.getTarifa().getClasificadorRuat().getUuid();
-            if (clasificadorBase == null || !clasificadorBase.equals(reserva.getClasificadorRuatId())) {
-                throw new IllegalArgumentException("El clasificador RUAT de la mensualidad no coincide con la reserva base seleccionada");
+            ClasificadorRuat clasificadorMensualidad = clasificadorRuatRepository.findByUuid(reserva.getClasificadorRuatId())
+                    .orElseThrow(() -> new IllegalArgumentException("No existe el clasificador RUAT de la mensualidad"));
+            if (Boolean.FALSE.equals(clasificadorMensualidad.getActivo())
+                    || !PoliticaClasificadorReserva.permite("recurrente", clasificadorMensualidad.getNombre())) {
+                throw new IllegalArgumentException("El clasificador RUAT no corresponde a mensualidades");
             }
             periodo.setReservaRecurrenteBase(base);
             EstudianteEscuela inscripcion =
@@ -1800,13 +1874,21 @@ public class ReservaServiceImpl implements ReservaService {
         return contribuyenteActualUuid() != null;
     }
 
+    private String usuarioActualUuid() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof DeportesPrincipal)) {
+            return null;
+        }
+        return ((DeportesPrincipal) authentication.getPrincipal()).getSubject();
+    }
+
     private String contribuyenteActualUuid() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !(authentication.getPrincipal() instanceof DeportesPrincipal)) {
             return null;
         }
         DeportesPrincipal principal = (DeportesPrincipal) authentication.getPrincipal();
-        return "TAXPAYER".equalsIgnoreCase(principal.getUserType()) ? principal.getSubject() : null;
+        return "TAXPAYER".equalsIgnoreCase(principal.getUserType()) ? usuarioActualUuid() : null;
     }
 
     private void validarContribuyentePropio(Contribuyente contribuyente) {
@@ -1986,15 +2068,26 @@ public class ReservaServiceImpl implements ReservaService {
     }
 
     private String buildReservaSnapshot(Reserva reserva) {
-        return "{\"uuid\":\"" + safeValue(reserva.getUuid())
-                + "\",\"numeroReserva\":\"" + safeValue(reserva.getNumeroReserva())
-                + "\",\"numeroTasa\":\"" + safeValue(reserva.getNumeroTasa())
-                + "\",\"tipoReserva\":\"" + safeValue(reserva.getTipoReserva())
-                + "\",\"estadoReserva\":\"" + safeValue(reserva.getEstadoReserva())
-                + "\",\"estadoValidacion\":\"" + safeValue(reserva.getEstadoValidacion())
-                + "\",\"fechaLimitePago\":\"" + safeValue(reserva.getFechaLimitePago())
-                + "\",\"cancelacionAutomatica\":\"" + safeValue(reserva.getCancelacionAutomatica())
-                + "\",\"montoTotal\":\"" + safeValue(reserva.getMontoTotal()) + "\"}";
+        return ReservaAuditoriaSnapshot.of(
+                "uuid", reserva.getUuid(),
+                "numeroReserva", reserva.getNumeroReserva(),
+                "numeroTasa", reserva.getNumeroTasa(),
+                "tipoReserva", reserva.getTipoReserva(),
+                "estadoReserva", reserva.getEstadoReserva(),
+                "estadoValidacion", reserva.getEstadoValidacion(),
+                "fechaReserva", reserva.getFechaReserva(),
+                "fechaLimitePago", reserva.getFechaLimitePago(),
+                "cancelacionAutomatica", reserva.getCancelacionAutomatica(),
+                "montoTotal", reserva.getMontoTotal(),
+                "clasificadorRuatId", reserva.getClasificadorRuatId(),
+                "observaciones", reserva.getObservaciones(),
+                "creadoPor", reserva.getCreadoPor(),
+                "aprobadoPor", reserva.getAprobadoPor(),
+                "fechaAprobacion", reserva.getFechaAprobacion(),
+                "fechaRechazo", reserva.getFechaRechazo(),
+                "motivoRechazo", reserva.getMotivoRechazo(),
+                "anuladoPor", reserva.getAnuladoPor(),
+                "fechaActualizacion", reserva.getFechaActualizacion());
     }
 
     private void notificarReserva(Reserva reserva, String tipo, String titulo, String mensaje, String prioridad) {

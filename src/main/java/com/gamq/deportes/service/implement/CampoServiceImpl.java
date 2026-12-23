@@ -230,6 +230,7 @@ public class CampoServiceImpl implements CampoService {
 
     private void crearTarifasParaCampo(CampoDeportivo campo, List<TarifaDto> tarifasDto) {
         for (TarifaDto tarifaDto : tarifasDto) {
+            tarifaDto.validarTipoCobroPermitido();
             Tarifa nuevaTarifa = TarifaMapper.toEntity(tarifaDto);
             nuevaTarifa.setCampoDeportivo(campo);
             if (tarifaDto.getClasificadorRuatDto() == null || tarifaDto.getClasificadorRuatDto().getUuid() == null) {
@@ -331,6 +332,7 @@ public class CampoServiceImpl implements CampoService {
     }
 
     private void actualizarTarifaExistente(Tarifa tarifaExistente, TarifaDto tarifaDto) {
+        tarifaDto.validarTipoCobroPermitido();
         // Update basic fields
         tarifaExistente.setPrecioBase(tarifaDto.getPrecioBase());
         tarifaExistente.setFechaInicio(tarifaDto.getFechaInicio());

@@ -57,8 +57,6 @@ public class ReservaPuntual {
     private String categoria;
     @Column(name = "superficie", nullable = false)
     private String superficie;
-    @Column(name = "observaciones", columnDefinition = "TEXT")
-    private String observaciones;
     @Column(name = "periodo")
     private String periodo;
     @ManyToOne(fetch = FetchType.LAZY)

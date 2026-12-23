@@ -59,7 +59,8 @@ public class PermissionAuthorizationService {
 
     public boolean anyReservation(String action) {
         return has("/reservations/one-time", action) || has("/reservations/recurrent", action)
-                || has("/reservations/schools", action) || has("/reservations/borderoux", action);
+                || has("/reservations/schools", action) || has("/reservations/borderoux", action)
+                || has("/reservations/services", action);
     }
 
     public boolean anyReservationCreate() {
@@ -104,7 +105,6 @@ public class PermissionAuthorizationService {
         if (!"CREAR".equals(action)) {
             if (!reservation(action, dto.getUuid())) return false;
             original = reservations.findByUuid(dto.getUuid()).orElse(null);
-            // A payload cannot switch to another reservation type to bypass its action policy.
             if (original == null || (dto.getTipoReserva() != null
                     && !dto.getTipoReserva().equalsIgnoreCase(original.getTipoReserva()))) return false;
         }
@@ -130,7 +130,6 @@ public class PermissionAuthorizationService {
                 : original != null && original.getContribuyente() != null && self(original.getContribuyente().getUuid());
         boolean representative = dto.getOrganizacionDto() != null ? represents(dto.getOrganizacionDto().getUuid())
                 : original != null && original.getOrganizacion() != null && represents(original.getOrganizacion().getUuid());
-        // The service checks every selected enrollment against its school and tutor/representative.
         if ("periodo".equalsIgnoreCase(type) && "CREAR".equals(action)) return own;
         if (("periodo".equalsIgnoreCase(type) || "borderoux".equalsIgnoreCase(type))
                 && WRITE_ACTIONS.contains(action)) return representative;
@@ -206,7 +205,6 @@ public class PermissionAuthorizationService {
         if (body instanceof ReservaTarifaDetalleDto) { reservation = ((ReservaTarifaDetalleDto) body).getReservaDto(); uuid = ((ReservaTarifaDetalleDto) body).getUuid(); }
         if (body instanceof PagoDto) { reservation = ((PagoDto) body).getReservaDto(); uuid = ((PagoDto) body).getUuid(); }
         if (!"CREAR".equals(action) && !child(kind, action, uuid)) return false;
-        // Child writes attach to an existing reservation: check its real type and owner.
         if (reservation == null) return !"CREAR".equals(action);
         return reservation(action, reservation.getUuid()) && reservations.findByUuid(reservation.getUuid())
                 .map(r -> "detalle".equals(kind) || "pago".equals(kind) || kind.equalsIgnoreCase(r.getTipoReserva()))
@@ -230,7 +228,6 @@ public class PermissionAuthorizationService {
                 && java.util.Objects.equals(r.getCategoria(), dto.getCategoria())
                 && java.util.Objects.equals(r.getSuperficie(), dto.getSuperficie())
                 && java.util.Objects.equals(r.getPeriodo(), dto.getPeriodo())
-                && java.util.Objects.equals(r.getObservaciones(), dto.getObservaciones())
                 && java.util.Objects.equals(r.getFechaUsoReal(), dto.getFechaUsoReal())
                 && (dto.getReservaDto() == null || r.getReserva().getUuid().equals(dto.getReservaDto().getUuid())))
                 .orElse(false);
@@ -339,8 +336,6 @@ public class PermissionAuthorizationService {
                 && fields.findByUuid(dto.getCampoDeportivoDto().getUuid())
                         .map(campo -> Boolean.TRUE.equals(campo.getRequiereAprobacion()))
                         .orElse(false);
-        // A taxpayer cannot turn a field that requires approval into a direct
-        // reservation by sending a direct state from the client.
         if (requiereAprobacionCampo) solicitud = true;
         if ("recurrente".equalsIgnoreCase(type)) {
             if (organizacion || club) {
@@ -387,6 +382,7 @@ public class PermissionAuthorizationService {
             case "periodo": return "/reservations/schools";
             case "borderoux": return "/reservations/borderoux";
             case "puntual_resagada": return "/reservations/one-time";
+            case "services": return "/reservations/services";
             default: return "";
         }
     }

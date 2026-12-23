@@ -1,5 +1,6 @@
 package com.gamq.deportes.service.implement;
 
+import com.gamq.deportes.audit.ReservaAuditoriaSnapshot;
 import com.gamq.deportes.dto.NotificacionDto;
 import com.gamq.deportes.dto.ReservaRecurrenteDto;
 import com.gamq.deportes.dto.ReservaRecurrenteFilter;
@@ -357,6 +358,7 @@ public class ReservaRecurrenteServiceImpl implements ReservaRecurrenteService {
 
         if (reservaRecurrenteOptional.isPresent()) {
             ReservaRecurrente reservaRecurrenteExistente = reservaRecurrenteOptional.get();
+            String snapshotAnterior = buildReservaRecurrenteSnapshot(reservaRecurrenteExistente);
             if (reservaRecurrenteExistente.getReserva().getNumeroTasa() != null
                     && !reservaRecurrenteExistente.getReserva().getNumeroTasa().isBlank()) {
                 throw new IllegalStateException("Una reserva recurrente con tasa no admite edición general");
@@ -396,7 +398,9 @@ public class ReservaRecurrenteServiceImpl implements ReservaRecurrenteService {
                     reservaRecurrenteActualizada.getReserva().getEstadoReserva(),
                     null,
                     "Detalle de reserva recurrente actualizado",
-                    buildReservaRecurrenteSnapshot(reservaRecurrenteActualizada)
+                    ReservaAuditoriaSnapshot.change(
+                            snapshotAnterior,
+                            buildReservaRecurrenteSnapshot(reservaRecurrenteActualizada))
             );
             if (horarioCambiado) {
                 notificarCambioHorario(reservaRecurrenteActualizada);
@@ -413,6 +417,10 @@ public class ReservaRecurrenteServiceImpl implements ReservaRecurrenteService {
         ReservaRecurrente reservaRecurrente = reservaRecurrenteRepository.findByUuid(uuid)
                 .orElseThrow(() -> new NotFoundException(RESERVA_RECURRENTE, uuid));
 
+        if (Boolean.TRUE.equals(reservaRecurrente.getActivo())) {
+            return ReservaRecurrenteMapper.toDto(reservaRecurrente, true);
+        }
+        String snapshotAnterior = buildReservaRecurrenteSnapshot(reservaRecurrente);
         reservaRecurrente.setActivo(true);
 
         ReservaRecurrente reservaRecurrenteActualizada = reservaRecurrenteRepository.save(reservaRecurrente);
@@ -423,7 +431,9 @@ public class ReservaRecurrenteServiceImpl implements ReservaRecurrenteService {
                 reservaRecurrenteActualizada.getReserva().getEstadoReserva(),
                 null,
                 "Reserva recurrente activada",
-                buildReservaRecurrenteSnapshot(reservaRecurrenteActualizada)
+                ReservaAuditoriaSnapshot.change(
+                        snapshotAnterior,
+                        buildReservaRecurrenteSnapshot(reservaRecurrenteActualizada))
         );
         return ReservaRecurrenteMapper.toDto(reservaRecurrenteActualizada, true);
     }
@@ -459,6 +469,10 @@ public class ReservaRecurrenteServiceImpl implements ReservaRecurrenteService {
         ReservaRecurrente reservaRecurrente = reservaRecurrenteRepository.findByUuid(uuid)
                 .orElseThrow(() -> new NotFoundException(RESERVA_RECURRENTE, uuid));
 
+        if (Boolean.FALSE.equals(reservaRecurrente.getActivo())) {
+            return ReservaRecurrenteMapper.toDto(reservaRecurrente, true);
+        }
+        String snapshotAnterior = buildReservaRecurrenteSnapshot(reservaRecurrente);
         reservaRecurrente.setActivo(false);
 
         ReservaRecurrente reservaRecurrenteActualizada = reservaRecurrenteRepository.save(reservaRecurrente);
@@ -469,7 +483,9 @@ public class ReservaRecurrenteServiceImpl implements ReservaRecurrenteService {
                 reservaRecurrenteActualizada.getReserva().getEstadoReserva(),
                 null,
                 "Reserva recurrente desactivada",
-                buildReservaRecurrenteSnapshot(reservaRecurrenteActualizada)
+                ReservaAuditoriaSnapshot.change(
+                        snapshotAnterior,
+                        buildReservaRecurrenteSnapshot(reservaRecurrenteActualizada))
         );
         return ReservaRecurrenteMapper.toDto(reservaRecurrenteActualizada, true);
     }
@@ -533,19 +549,20 @@ public class ReservaRecurrenteServiceImpl implements ReservaRecurrenteService {
     }
 
     private String buildReservaRecurrenteSnapshot(ReservaRecurrente reservaRecurrente) {
-        return "{\"uuid\":\"" + safeValue(reservaRecurrente.getUuid())
-                + "\",\"tipoRecurrencia\":\"" + safeValue(reservaRecurrente.getTipoRecurrencia())
-                + "\",\"fechaInicio\":\"" + safeValue(reservaRecurrente.getFechaInicio())
-                + "\",\"fechaFin\":\"" + safeValue(reservaRecurrente.getFechaFin())
-                + "\",\"cantidadSesiones\":\"" + safeValue(reservaRecurrente.getCantidadSesiones())
-                + "\",\"duracionSesionHoras\":\"" + safeValue(reservaRecurrente.getDuracionSesionHoras())
-                + "\",\"precioBaseAplicado\":\"" + safeValue(reservaRecurrente.getPrecioBaseAplicado())
-                + "\",\"tarifaMensual\":\"" + safeValue(reservaRecurrente.getTarifaMensual())
-                + "\",\"activo\":\"" + safeValue(reservaRecurrente.getActivo()) + "\"}";
-    }
-
-    private String safeValue(Object value) {
-        return value == null ? "" : String.valueOf(value).replace("\"", "\\\"");
+        return ReservaAuditoriaSnapshot.of(
+                "uuid", reservaRecurrente.getUuid(),
+                "tipoRecurrencia", reservaRecurrente.getTipoRecurrencia(),
+                "fechaInicio", reservaRecurrente.getFechaInicio(),
+                "fechaFin", reservaRecurrente.getFechaFin(),
+                "diasSemana", reservaRecurrente.getDiasSemana(),
+                "tableroUuid", reservaRecurrente.getTablero() == null
+                        ? null : reservaRecurrente.getTablero().getUuid(),
+                "cantidadSesiones", reservaRecurrente.getCantidadSesiones(),
+                "duracionSesionHoras", reservaRecurrente.getDuracionSesionHoras(),
+                "cantidadPersonas", reservaRecurrente.getCantidadPersonas(),
+                "precioBaseAplicado", reservaRecurrente.getPrecioBaseAplicado(),
+                "tarifaMensual", reservaRecurrente.getTarifaMensual(),
+                "activo", reservaRecurrente.getActivo());
     }
 
 }

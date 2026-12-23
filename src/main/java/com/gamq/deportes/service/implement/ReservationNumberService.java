@@ -35,7 +35,8 @@ public class ReservationNumberService {
             "recurrente", "R",
             "periodo", "E",
             "borderoux", "B",
-            "puntual_resagada", "P"
+            "puntual_resagada", "P",
+            "services", "S"
     );
 
     /**
@@ -50,7 +51,7 @@ public class ReservationNumberService {
         String tipoLower = tipoReserva.toLowerCase().trim();
         if (!TIPO_PREFIX_MAP.containsKey(tipoLower)) {
             throw new IllegalArgumentException(
-                    "Tipo de reserva inválido. Debe ser: puntual, puntual_resagada, recurrente, periodo o borderoux");
+                    "Tipo de reserva inválido. Debe ser: puntual, puntual_resagada, recurrente, periodo, borderoux o services");
         }
 
         return TIPO_PREFIX_MAP.get(tipoLower);
@@ -85,8 +86,8 @@ public class ReservationNumberService {
             return false;
         }
 
-        // Format: P-0010/25, R-0010/25, E-0010/25, B-0010/25
-        String regex = "^[PREB]-\\d{4}/\\d{2}$";
+        // Format: P-0010/25, R-0010/25, E-0010/25, B-0010/25, S-0010/25
+        String regex = "^[PREBS]-\\d{4}/\\d{2}$";
 
         if (!Pattern.matches(regex, numeroReserva)) {
             return false;
@@ -110,7 +111,7 @@ public class ReservationNumberService {
         if (numeroReserva == null || numeroReserva.trim().isEmpty()) {
             return false;
         }
-        return Pattern.matches("^[PREB]-\\d{4}/\\d{2}$", numeroReserva);
+        return Pattern.matches("^[PREBS]-\\d{4}/\\d{2}$", numeroReserva);
     }
 
     /**
@@ -131,7 +132,7 @@ public class ReservationNumberService {
         if (numeroReserva == null || numeroReserva.trim().isEmpty()) {
             return;
         }
-        Matcher matcher = Pattern.compile("^[PREB]-(\\d{4})/(\\d{2})$")
+        Matcher matcher = Pattern.compile("^[PREBS]-(\\d{4})/(\\d{2})$")
                 .matcher(numeroReserva.trim());
         if (!matcher.matches()) {
             return;
