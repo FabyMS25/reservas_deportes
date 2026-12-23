@@ -11,8 +11,15 @@
         cx.nombre AS complejo,
         (co.nombre || ' ' || co.primer_apellido || ' ' || coalesce(co.segundo_apellido, '')) AS responsable,
         co.numero_documento AS documento,
-        '[RESUMEN] ' || coalesce(t.descripcion, 'Tarifa') AS tarifa,
-        d.tipo_cobro, d.cantidad, d.precio_unitario, d.subtotal,
+        coalesce(t.descripcion, 'Tarifa') AS tarifa,
+        CASE d.tipo_cobro
+          WHEN 'por_sesion' THEN 'Por sesión'
+          WHEN 'mensualidad' THEN 'Mensualidad'
+          ELSE coalesce(initcap(replace(d.tipo_cobro, '_', ' ')), 'Tarifa')
+        END AS tipo_cobro,
+        GREATEST(d.cantidad - coalesce(bl.cantidad, 0), 0) AS cantidad,
+        d.precio_unitario,
+        GREATEST(d.subtotal - coalesce(bl.subtotal, 0), 0) AS subtotal,
         '' AS detalle_periodo, 0 AS orden, d.id_reserva_tarifa_detalle AS detalle_orden
  FROM reservas r
  JOIN reservas_services rs ON rs.id_reserva = r.id_reserva
@@ -21,17 +28,26 @@
  JOIN contribuyentes co ON co.id_contribuyente = r.id_contribuyente
  LEFT JOIN reserva_tarifa_detalles d ON d.reserva_id = r.id_reserva AND d.estado = false
  LEFT JOIN tarifas t ON t.id_tarifa = d.tarifa_id
+ LEFT JOIN (
+     SELECT b.id_reserva_services, b.id_tarifa,
+            SUM(b.cantidad) AS cantidad, SUM(b.subtotal) AS subtotal
+     FROM reservas_services_book b
+     WHERE b.estado = false
+     GROUP BY b.id_reserva_services, b.id_tarifa
+ ) bl ON bl.id_reserva_services = rs.id_reserva_services AND bl.id_tarifa = d.tarifa_id
  WHERE r.uuid = $P{uuid} AND r.estado = false
+   AND d.id_reserva_tarifa_detalle IS NOT NULL
+   AND d.cantidad > coalesce(bl.cantidad, 0)
  UNION ALL
  SELECT r.numero_reserva, r.numero_tasa, r.monto_total, r.observaciones,
         r.estado_reserva, rs.fecha_inicio, rs.fecha_fin, c.nombre AS campo,
         cx.nombre AS complejo,
         (co.nombre || ' ' || co.primer_apellido || ' ' || coalesce(co.segundo_apellido, '')) AS responsable,
         co.numero_documento AS documento,
-        '[LIBRO] ' || coalesce(bt.descripcion, 'Tarifa') || ' — ' || b.cliente_nombre AS tarifa,
+        coalesce(bt.descripcion, 'Tarifa') || ' - ' || b.cliente_nombre AS tarifa,
         CASE WHEN b.tipo_entrada = 'MEMBRESIA' THEN
-          'Membresía (' || to_char(b.fecha_inicio, 'DD/MM/YYYY') || ' - ' || to_char(b.fecha_fin, 'DD/MM/YYYY') || ')'
-        ELSE 'Sesión (' || to_char(b.fecha_sesion, 'DD/MM/YYYY') || ')' END AS tipo_cobro,
+          'Membresía'
+        ELSE 'Sesión' END AS tipo_cobro,
         b.cantidad, b.precio_unitario, b.subtotal,
         CASE WHEN b.tipo_entrada = 'MEMBRESIA' THEN
           to_char(b.fecha_inicio, 'DD/MM/YYYY') || ' - ' || to_char(b.fecha_fin, 'DD/MM/YYYY')
@@ -55,31 +71,81 @@
  <field name="tarifa" class="java.lang.String"/><field name="tipo_cobro" class="java.lang.String"/>
  <field name="cantidad" class="java.math.BigDecimal"/><field name="precio_unitario" class="java.math.BigDecimal"/>
  <field name="subtotal" class="java.math.BigDecimal"/><field name="detalle_periodo" class="java.lang.String"/>
- <title><band height="105">
-  <image scaleImage="FillFrame" onErrorType="Blank"><reportElement x="2" y="10" width="120" height="45"/><imageExpression><![CDATA[$P{logoPath}]]></imageExpression></image>
-  <staticText><reportElement x="125" y="5" width="405" height="20"/><textElement textAlignment="Center"><font fontName="SansSerif" size="13" isBold="true"/></textElement><text><![CDATA[GOBIERNO AUTÓNOMO MUNICIPAL DE QUILLACOLLO]]></text></staticText>
-  <staticText><reportElement x="125" y="25" width="405" height="18"/><textElement textAlignment="Center"><font fontName="SansSerif" size="10" isBold="true"/></textElement><text><![CDATA[SECRETARÍA MUNICIPAL DE DESARROLLO INTEGRAL - UNIDAD DE DEPORTES]]></text></staticText>
-  <line><reportElement x="125" y="40" width="405" height="1"/><graphicElement><pen lineWidth="0.5"/></graphicElement></line>
-  <staticText><reportElement x="125" y="45" width="405" height="16"/><textElement textAlignment="Center"><font fontName="SansSerif" size="9"/></textElement><text><![CDATA[SISTEMA DE GESTIÓN DE RESERVAS DE CAMPOS DEPORTIVOS]]></text></staticText>
-  <staticText><reportElement x="0" y="70" width="555" height="22"/><textElement textAlignment="Center"><font fontName="SansSerif" size="16" isBold="true"/></textElement><text><![CDATA[LIQUIDACIÓN DE SERVICIOS]]></text></staticText>
-  <line><reportElement x="145" y="90" width="265" height="1"/><graphicElement><pen lineWidth="1.0"/></graphicElement></line>
- </band></title>
- <pageHeader><band height="92">
-  <rectangle radius="3"><reportElement x="0" y="5" width="555" height="78" backcolor="#F8F9FA"/><graphicElement><pen lineWidth="0.5" lineColor="#CCCCCC"/></graphicElement></rectangle>
-  <staticText><reportElement x="10" y="13" width="80" height="14"/><textElement><font size="10" isBold="true"/></textElement><text><![CDATA[RESERVA:]]></text></staticText>
-  <textField><reportElement x="90" y="13" width="190" height="14"/><textFieldExpression><![CDATA[$F{numero_reserva}]]></textFieldExpression></textField>
-  <staticText><reportElement x="300" y="13" width="65" height="14"/><textElement><font size="10" isBold="true"/></textElement><text><![CDATA[TASA N°:]]></text></staticText>
-  <textField><reportElement x="365" y="13" width="175" height="14"/><textFieldExpression><![CDATA[$F{numero_tasa} == null ? "N/A" : $F{numero_tasa}]]></textFieldExpression></textField>
-  <staticText><reportElement x="10" y="34" width="80" height="14"/><textElement><font size="10" isBold="true"/></textElement><text><![CDATA[RESPONSABLE:]]></text></staticText>
-  <textField><reportElement x="90" y="34" width="250" height="14"/><textFieldExpression><![CDATA[$F{responsable}]]></textFieldExpression></textField>
-  <staticText><reportElement x="350" y="34" width="50" height="14"/><textElement><font size="10" isBold="true"/></textElement><text><![CDATA[CI/NIT:]]></text></staticText>
-  <textField><reportElement x="400" y="34" width="140" height="14"/><textFieldExpression><![CDATA[$F{documento}]]></textFieldExpression></textField>
-  <staticText><reportElement x="10" y="55" width="80" height="14"/><textElement><font size="10" isBold="true"/></textElement><text><![CDATA[PERIODO:]]></text></staticText>
-  <textField><reportElement x="90" y="55" width="250" height="14"/><textFieldExpression><![CDATA[String.valueOf($F{fecha_inicio}) + " - " + String.valueOf($F{fecha_fin})]]></textFieldExpression></textField>
-  <staticText><reportElement x="350" y="55" width="50" height="14"/><textElement><font size="10" isBold="true"/></textElement><text><![CDATA[ESTADO:]]></text></staticText>
-  <textField><reportElement x="400" y="55" width="140" height="14"/><textFieldExpression><![CDATA[$F{estado_reserva}]]></textFieldExpression></textField>
- </band></pageHeader>
- <columnHeader><band height="38"><rectangle radius="3"><reportElement x="0" y="8" width="555" height="25" backcolor="#D9E5F2"/><graphicElement><pen lineWidth="0.5" lineColor="#AFC0D0"/></graphicElement></rectangle><staticText><reportElement x="0" y="8" width="180" height="25"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[TARIFA / CLIENTE]]></text></staticText><staticText><reportElement x="180" y="8" width="115" height="25"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[TIPO / PERIODO]]></text></staticText><staticText><reportElement x="295" y="8" width="75" height="25"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[CANTIDAD]]></text></staticText><staticText><reportElement x="370" y="8" width="90" height="25"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[PRECIO]]></text></staticText><staticText><reportElement x="460" y="8" width="95" height="25"/><textElement textAlignment="Center" verticalAlignment="Middle"><font size="9" isBold="true"/></textElement><text><![CDATA[SUBTOTAL]]></text></staticText></band></columnHeader>
- <detail><band height="30"><textField isStretchWithOverflow="true"><reportElement x="0" y="0" width="180" height="30"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA[$F{tarifa}]]></textFieldExpression></textField><textField isStretchWithOverflow="true"><reportElement x="180" y="0" width="115" height="30"/><textElement verticalAlignment="Middle"/><textFieldExpression><![CDATA[$F{tipo_cobro} + ($F{detalle_periodo} == null || $F{detalle_periodo}.isEmpty() ? "" : "\n" + $F{detalle_periodo})]]></textFieldExpression></textField><textField><reportElement x="295" y="0" width="75" height="30"/><textElement textAlignment="Right" verticalAlignment="Middle"/><textFieldExpression><![CDATA[$F{cantidad}]]></textFieldExpression></textField><textField pattern="#,##0.00"><reportElement x="370" y="0" width="90" height="30"/><textElement textAlignment="Right" verticalAlignment="Middle"/><textFieldExpression><![CDATA[$F{precio_unitario}]]></textFieldExpression></textField><textField pattern="#,##0.00"><reportElement x="460" y="0" width="95" height="30"/><textElement textAlignment="Right" verticalAlignment="Middle"/><textFieldExpression><![CDATA[$F{subtotal}]]></textFieldExpression></textField></band></detail>
- <summary><band height="70"><line><reportElement x="0" y="8" width="555" height="1"/><graphicElement><pen lineWidth="0.5"/></graphicElement></line><textField isStretchWithOverflow="true"><reportElement x="0" y="18" width="555" height="20"/><textFieldExpression><![CDATA["Observaciones: " + ($F{observaciones} == null ? "N/A" : $F{observaciones})]]></textFieldExpression></textField><textField pattern="#,##0.00"><reportElement x="350" y="45" width="205" height="22"/><textElement textAlignment="Right"><font size="13" isBold="true"/></textElement><textFieldExpression><![CDATA["TOTAL: Bs. " + $F{monto_total}]]></textFieldExpression></textField></band></summary>
+ <title>
+  <band height="110" splitType="Stretch">
+   <image scaleImage="FillFrame" onErrorType="Blank"><reportElement x="2" y="10" width="120" height="45"/><imageExpression><![CDATA[$P{logoPath}]]></imageExpression></image>
+   <staticText><reportElement x="125" y="5" width="405" height="20"/><textElement textAlignment="Center"><font fontName="SansSerif" size="13" isBold="true"/></textElement><text><![CDATA[GOBIERNO AUTÓNOMO MUNICIPAL DE QUILLACOLLO]]></text></staticText>
+   <staticText><reportElement x="125" y="25" width="405" height="18"/><textElement textAlignment="Center"><font fontName="SansSerif" size="10" isBold="true"/></textElement><text><![CDATA[SECRETARÍA MUNICIPAL DE DESARROLLO INTEGRAL - UNIDAD DE DEPORTES]]></text></staticText>
+   <line><reportElement x="125" y="40" width="405" height="1"/><graphicElement><pen lineWidth="0.5" lineStyle="Solid"/></graphicElement></line>
+   <staticText><reportElement x="125" y="45" width="405" height="16"/><textElement textAlignment="Center"><font fontName="SansSerif" size="9"/></textElement><text><![CDATA[SISTEMA DE GESTIÓN DE RESERVAS DE CAMPOS DEPORTIVOS]]></text></staticText>
+   <staticText><reportElement x="0" y="70" width="555" height="22"/><textElement textAlignment="Center"><font fontName="SansSerif" size="16" isBold="true"/></textElement><text><![CDATA[TICKET DE LIQUIDACIÓN DE SERVICIOS]]></text></staticText>
+   <line><reportElement x="120" y="92" width="315" height="1"/><graphicElement><pen lineWidth="1.0" lineStyle="Solid"/></graphicElement></line>
+  </band>
+ </title>
+ <pageHeader>
+  <band height="25" splitType="Stretch">
+   <line><reportElement x="0" y="0" width="555" height="1"/><graphicElement><pen lineWidth="0.5" lineStyle="Solid"/></graphicElement></line>
+   <staticText><reportElement x="0" y="5" width="95" height="14"/><textElement><font fontName="SansSerif" size="10" isBold="true"/></textElement><text><![CDATA[Autorización N°:]]></text></staticText>
+   <textField isBlankWhenNull="true"><reportElement x="95" y="5" width="140" height="14"/><textElement><font fontName="SansSerif" size="10"/></textElement><textFieldExpression><![CDATA[$F{numero_reserva} == null || $F{numero_reserva}.trim().isEmpty() ? "N/A" : $F{numero_reserva}]]></textFieldExpression></textField>
+   <staticText><reportElement x="330" y="5" width="90" height="14"/><textElement textAlignment="Right"><font fontName="SansSerif" size="10"/></textElement><text><![CDATA[Quillacollo, ]]></text></staticText>
+   <textField pattern="EEEE, d 'de' MMMM 'de' yyyy"><reportElement x="420" y="5" width="150" height="14"/><textElement><font fontName="SansSerif" size="10"/></textElement><textFieldExpression><![CDATA[new java.util.Date()]]></textFieldExpression></textField>
+   <line><reportElement x="0" y="20" width="555" height="1"/><graphicElement><pen lineWidth="0.5" lineStyle="Solid"/></graphicElement></line>
+  </band>
+ </pageHeader>
+ <columnHeader>
+  <band height="130" splitType="Stretch">
+   <rectangle radius="3"><reportElement x="0" y="0" width="555" height="78" backcolor="#F8F9FA"/><graphicElement><pen lineWidth="0.5" lineStyle="Solid" lineColor="#CCCCCC"/></graphicElement></rectangle>
+   <staticText><reportElement x="8" y="6" width="80" height="14"/><textElement><font fontName="SansSerif" size="10" isBold="true"/></textElement><text><![CDATA[SOLICITANTE:]]></text></staticText>
+   <textField isBlankWhenNull="true"><reportElement x="92" y="6" width="250" height="14"/><textElement><font fontName="SansSerif" size="10"/></textElement><textFieldExpression><![CDATA[$F{responsable} == null ? "-" : $F{responsable}]]></textFieldExpression></textField>
+   <staticText><reportElement x="350" y="6" width="45" height="14"/><textElement><font fontName="SansSerif" size="10" isBold="true"/></textElement><text><![CDATA[CI/NIT:]]></text></staticText>
+   <textField isBlankWhenNull="true"><reportElement x="402" y="6" width="142" height="14"/><textElement><font fontName="SansSerif" size="10"/></textElement><textFieldExpression><![CDATA[$F{documento} == null ? "-" : $F{documento}]]></textFieldExpression></textField>
+   <staticText><reportElement x="8" y="24" width="80" height="14"/><textElement><font fontName="SansSerif" size="10" isBold="true"/></textElement><text><![CDATA[RESERVA N°:]]></text></staticText>
+   <textField isBlankWhenNull="true"><reportElement x="92" y="24" width="250" height="14"/><textElement><font fontName="SansSerif" size="10"/></textElement><textFieldExpression><![CDATA[$F{numero_reserva} == null ? "-" : $F{numero_reserva}]]></textFieldExpression></textField>
+   <staticText><reportElement x="350" y="24" width="50" height="14"/><textElement><font fontName="SansSerif" size="10" isBold="true"/></textElement><text><![CDATA[TASA N°:]]></text></staticText>
+   <textField isBlankWhenNull="true"><reportElement x="402" y="24" width="142" height="14"/><textElement><font fontName="SansSerif" size="10"/></textElement><textFieldExpression><![CDATA[$F{numero_tasa} == null || $F{numero_tasa}.trim().isEmpty() ? "-" : $F{numero_tasa}]]></textFieldExpression></textField>
+   <staticText><reportElement x="8" y="42" width="100" height="14"/><textElement><font fontName="SansSerif" size="10" isBold="true"/></textElement><text><![CDATA[COMPLEJO / CAMPO:]]></text></staticText>
+   <textField isBlankWhenNull="true"><reportElement x="112" y="42" width="432" height="14"/><textElement><font fontName="SansSerif" size="10"/></textElement><textFieldExpression><![CDATA[($F{complejo} == null ? "-" : $F{complejo}) + " - " + ($F{campo} == null ? "-" : $F{campo})]]></textFieldExpression></textField>
+   <staticText><reportElement x="8" y="60" width="80" height="14"/><textElement><font fontName="SansSerif" size="10" isBold="true"/></textElement><text><![CDATA[PERÍODO:]]></text></staticText>
+   <textField isBlankWhenNull="true"><reportElement x="92" y="60" width="250" height="14"/><textElement><font fontName="SansSerif" size="10"/></textElement><textFieldExpression><![CDATA[($F{fecha_inicio} == null ? "-" : new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{fecha_inicio})) + " - " + ($F{fecha_fin} == null ? "-" : new java.text.SimpleDateFormat("dd/MM/yyyy").format($F{fecha_fin}))]]></textFieldExpression></textField>
+   <staticText><reportElement x="350" y="60" width="50" height="14"/><textElement><font fontName="SansSerif" size="10" isBold="true"/></textElement><text><![CDATA[ESTADO:]]></text></staticText>
+   <textField isBlankWhenNull="true"><reportElement x="402" y="60" width="142" height="14"/><textElement><font fontName="SansSerif" size="10"/></textElement><textFieldExpression><![CDATA[$F{estado_reserva} == null ? "-" : $F{estado_reserva}]]></textFieldExpression></textField>
+   <staticText><reportElement x="0" y="82" width="550" height="14"/><textElement textAlignment="Justified"><font fontName="SansSerif" size="9" isItalic="true"/></textElement><text><![CDATA[Detalle de tarifas y servicios registrados para el período indicado.]]></text></staticText>
+   <rectangle radius="3"><reportElement x="0" y="108" width="555" height="22" backcolor="#D9E5F2"/><graphicElement><pen lineWidth="0.5" lineStyle="Solid" lineColor="#AFC0D0"/></graphicElement></rectangle>
+   <staticText><reportElement x="1" y="112" width="178" height="14"/><textElement textAlignment="Center"><font fontName="SansSerif" size="9" isBold="true"/></textElement><text><![CDATA[TARIFA / CLIENTE]]></text></staticText>
+   <staticText><reportElement x="180" y="112" width="114" height="14"/><textElement textAlignment="Center"><font fontName="SansSerif" size="9" isBold="true"/></textElement><text><![CDATA[TIPO / PERÍODO]]></text></staticText>
+   <staticText><reportElement x="295" y="112" width="75" height="14"/><textElement textAlignment="Center"><font fontName="SansSerif" size="9" isBold="true"/></textElement><text><![CDATA[CANTIDAD]]></text></staticText>
+   <staticText><reportElement x="370" y="112" width="90" height="14"/><textElement textAlignment="Center"><font fontName="SansSerif" size="9" isBold="true"/></textElement><text><![CDATA[PRECIO]]></text></staticText>
+   <staticText><reportElement x="460" y="112" width="95" height="14"/><textElement textAlignment="Center"><font fontName="SansSerif" size="9" isBold="true"/></textElement><text><![CDATA[SUBTOTAL]]></text></staticText>
+  </band>
+ </columnHeader>
+ <detail>
+  <band height="36" splitType="Stretch">
+   <textField textAdjust="StretchHeight" isBlankWhenNull="true"><reportElement x="1" y="2" width="178" height="32" stretchType="RelativeToTallestObject"/><textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="SansSerif" size="9"/></textElement><textFieldExpression><![CDATA[$F{tarifa}]]></textFieldExpression></textField>
+   <textField textAdjust="StretchHeight" isBlankWhenNull="true"><reportElement x="180" y="2" width="114" height="32" stretchType="RelativeToTallestObject"/><textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="SansSerif" size="9"/></textElement><textFieldExpression><![CDATA[$F{tipo_cobro} + ($F{detalle_periodo} == null || $F{detalle_periodo}.isEmpty() ? "" : "\n" + $F{detalle_periodo})]]></textFieldExpression></textField>
+   <textField><reportElement x="295" y="2" width="75" height="32" stretchType="RelativeToTallestObject"/><textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="SansSerif" size="9"/></textElement><textFieldExpression><![CDATA[$F{cantidad}]]></textFieldExpression></textField>
+   <textField pattern="#,##0.00"><reportElement x="370" y="2" width="90" height="32" stretchType="RelativeToTallestObject"/><textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="SansSerif" size="9"/></textElement><textFieldExpression><![CDATA[$F{precio_unitario}]]></textFieldExpression></textField>
+   <textField pattern="#,##0.00"><reportElement x="460" y="2" width="95" height="32" stretchType="RelativeToTallestObject"/><textElement textAlignment="Center" verticalAlignment="Middle"><font fontName="SansSerif" size="9"/></textElement><textFieldExpression><![CDATA[$F{subtotal}]]></textFieldExpression></textField>
+   <line><reportElement x="0" y="35" width="555" height="1" positionType="Float"/><graphicElement><pen lineWidth="0.25" lineColor="#D9D9D9"/></graphicElement></line>
+  </band>
+ </detail>
+ <pageFooter>
+  <band height="15" splitType="Stretch">
+   <line><reportElement x="0" y="0" width="555" height="1"/><graphicElement><pen lineWidth="0.25" lineStyle="Solid"/></graphicElement></line>
+   <textField><reportElement x="0" y="3" width="555" height="12"/><textElement textAlignment="Center"><font fontName="SansSerif" size="7" isItalic="true"/></textElement><textFieldExpression><![CDATA["Documento generado electrónicamente - Página " + $V{PAGE_NUMBER}]]></textFieldExpression></textField>
+  </band>
+ </pageFooter>
+ <summary>
+  <band height="160" splitType="Stretch">
+   <rectangle radius="3"><reportElement x="0" y="5" width="555" height="32" backcolor="#F8F9FA"/><graphicElement><pen lineWidth="0.5" lineColor="#D9D9D9"/></graphicElement></rectangle>
+   <staticText><reportElement x="330" y="13" width="125" height="16"/><textElement textAlignment="Right"><font fontName="SansSerif" size="11" isBold="true"/></textElement><text><![CDATA[TOTAL A LIQUIDAR:]]></text></staticText>
+   <textField pattern="#,##0.00"><reportElement x="460" y="13" width="85" height="16"/><textElement textAlignment="Right"><font fontName="SansSerif" size="11" isBold="true"/></textElement><textFieldExpression><![CDATA["Bs. " + $F{monto_total}]]></textFieldExpression></textField>
+   <textField isStretchWithOverflow="true" isBlankWhenNull="true"><reportElement x="0" y="45" width="555" height="30"/><textElement textAlignment="Justified"><font fontName="SansSerif" size="9"/></textElement><textFieldExpression><![CDATA["Observaciones: " + ($F{observaciones} == null ? "N/A" : $F{observaciones})]]></textFieldExpression></textField>
+   <staticText><reportElement x="0" y="80" width="555" height="28"/><textElement textAlignment="Justified"><font fontName="SansSerif" size="9"/></textElement><text><![CDATA[Este documento acredita la liquidación de servicios registrada en el Sistema de Gestión de Reservas de Campos Deportivos del Gobierno Autónomo Municipal de Quillacollo.]]></text></staticText>
+   <line><reportElement x="40" y="125" width="200" height="1"/></line>
+   <line><reportElement x="315" y="125" width="200" height="1"/></line>
+   <staticText><reportElement x="40" y="129" width="200" height="14"/><textElement textAlignment="Center"><font fontName="SansSerif" size="10" isBold="true"/></textElement><text><![CDATA[RESPONSABLE DE DEPORTES]]></text></staticText>
+   <staticText><reportElement x="315" y="129" width="200" height="14"/><textElement textAlignment="Center"><font fontName="SansSerif" size="10" isBold="true"/></textElement><text><![CDATA[CONTRIBUYENTE]]></text></staticText>
+   <textField isBlankWhenNull="true"><reportElement x="315" y="145" width="200" height="14"/><textElement textAlignment="Center"><font fontName="SansSerif" size="9"/></textElement><textFieldExpression><![CDATA[$F{responsable}]]></textFieldExpression></textField>
+  </band>
+ </summary>
 </jasperReport>

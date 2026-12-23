@@ -2,6 +2,8 @@ package com.gamq.deportes.exception;
 
 import com.gamq.deportes.dto.response.ApiError;
 import com.gamq.deportes.service.UsuariosSessionService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -12,6 +14,8 @@ import jakarta.servlet.http.HttpServletRequest;
 
 @ControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+    private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
     @ExceptionHandler(UsuariosSessionService.SessionExpiredException.class)
     public final ResponseEntity<ApiError> handleUsuariosSessionExpired(
             UsuariosSessionService.SessionExpiredException ex, HttpServletRequest request) {
@@ -28,8 +32,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                         : "No tiene permiso para realizar esta operación", request.getRequestURI()));
     }
 
+    @ExceptionHandler(IllegalArgumentException.class)
+    public final ResponseEntity<ApiError> handleInvalidRequest(
+            IllegalArgumentException ex, HttpServletRequest request) {
+        String message = ex.getMessage();
+        if (message == null || message.isBlank()) {
+            message = "Los datos enviados no son válidos.";
+        }
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiError.of(
+                "INVALID_REQUEST", message, request.getRequestURI()));
+    }
+
     @ExceptionHandler(Exception.class)
     public final ResponseEntity<ApiError> handleAllException(Exception ex, HttpServletRequest request) {
+        logger.error("Unhandled exception while handling {} {}", request.getMethod(), request.getRequestURI(), ex);
         ApiError error = ApiError.of(
                 "INTERNAL_ERROR",
                 "The request could not be completed",

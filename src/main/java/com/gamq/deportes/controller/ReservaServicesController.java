@@ -180,7 +180,7 @@ public class ReservaServicesController {
     }
 
     @DeleteMapping("/book/{uuid}")
-    @PreAuthorize("@permissions.has('/reservations/services','CREAR-LIBRO-DETALLE')")
+    @PreAuthorize("@permissions.has('/reservations/services','ANULAR-LIBRO')")
     public Response deleteBook(@PathVariable String uuid) {
         service.deleteBookEntry(uuid);
         return Response.ok().setPayload(uuid);

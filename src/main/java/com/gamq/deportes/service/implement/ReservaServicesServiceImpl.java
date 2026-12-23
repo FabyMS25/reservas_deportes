@@ -569,22 +569,18 @@ public class ReservaServicesServiceImpl implements ReservaServicesService {
                 .setFechaInicio(dto.getFechaInicio())
                 .setFechaFin(dto.getFechaFin())
                 .setFechaSesion(dto.getFechaSesion());
-        if (dto.getCantidad() == null || dto.getCantidad().signum() <= 0
-                || dto.getPrecioUnitario() == null || dto.getSubtotal() == null) {
-            throw new IllegalArgumentException("Cada detalle requiere cantidad, precio y subtotal");
+        if (dto.getCantidad() == null) {
+            throw new IllegalArgumentException("La cantidad debe ser mayor que cero");
         }
-        BigDecimal quantity = dto.getCantidad();
-        BigDecimal price = dto.getPrecioUnitario();
-        BigDecimal subtotal = dto.getSubtotal();
-        if (tarifa.getPrecioBase() == null
-                || tarifa.getPrecioBase().setScale(2, RoundingMode.HALF_UP)
-                .compareTo(price.setScale(2, RoundingMode.HALF_UP)) != 0) {
-            throw new IllegalArgumentException("El precio enviado no coincide con la tarifa registrada");
+        BigDecimal quantity = dto.getCantidad().setScale(2, RoundingMode.HALF_UP);
+        if (quantity.signum() <= 0) {
+            throw new IllegalArgumentException("La cantidad debe ser mayor que cero");
         }
-        BigDecimal expectedSubtotal = price.multiply(quantity).setScale(2, RoundingMode.HALF_UP);
-        if (expectedSubtotal.compareTo(subtotal.setScale(2, RoundingMode.HALF_UP)) != 0) {
-            throw new IllegalArgumentException("El subtotal enviado no coincide con cantidad por precio");
+        if (tarifa.getPrecioBase() == null || tarifa.getPrecioBase().signum() < 0) {
+            throw new IllegalArgumentException("La tarifa seleccionada no tiene un precio base válido");
         }
+        BigDecimal price = tarifa.getPrecioBase().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal subtotal = price.multiply(quantity).setScale(2, RoundingMode.HALF_UP);
         entry.setCantidad(quantity).setPrecioUnitario(price).setSubtotal(subtotal);
         if ("MEMBRESIA".equalsIgnoreCase(dto.getTipoEntrada())) {
             if (dto.getFechaInicio() == null || dto.getFechaFin() == null || dto.getFechaFin().isBefore(dto.getFechaInicio()))
